@@ -131,6 +131,14 @@ def extend_columnoptions(
     scoped_formatter = (
         None if ui_formatter is None else ui_formatter.apply_scope(collection, lock_dispatcher)
     )
+    blank_autonumber = (
+        ui_formatter.autonumber_placeholder()
+        if ui_formatter is not None
+        and ui_formatter.tolerance_rules
+        and tablename.lower() == 'collectionobject'
+        and fieldname.lower() == 'catalognumber'
+        else None
+    )
 
     if tablename.lower() == "collectionobjecttype" and fieldname.lower() == "name":
         context.cache['cotype_column'] = colopts.column
@@ -150,6 +158,7 @@ def extend_columnoptions(
         nullAllowed=colopts.nullAllowed,
         default=colopts.default,
         disambiguationBehavior=colopts.disambiguationBehavior,
+        blank_autonumber=blank_autonumber,
         schemaitem=schemaitem,
         # Formatters are "scoped" here, that is, all they need is a value coming directly from the row.
         uiformatter=(None if scoped_formatter is None else CustomRepr(scoped_formatter, friendly_repr)),

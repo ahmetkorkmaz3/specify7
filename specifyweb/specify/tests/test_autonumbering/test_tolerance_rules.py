@@ -1,0 +1,117 @@
+from unittest.mock import patch
+
+from specifyweb.backend.workbench.upload.parsing import WorkBenchParseFailure, parse_value
+from specifyweb.backend.workbench.upload.scoping import extend_columnoptions
+from specifyweb.backend.workbench.upload.upload import do_upload
+from specifyweb.backend.workbench.upload.upload_plan_schema import parse_column_options
+from specifyweb.backend.workbench.upload.upload_result import ParseFailures, Uploaded
+from specifyweb.backend.workbench.upload.upload_table import UploadTable
+from specifyweb.specify.api.crud import post_resource, put_resource
+from specifyweb.specify.api.serializers import uri_for_model
+from specifyweb.specify.models import Collectionobject
+from specifyweb.specify.tests.test_api import ApiTests
+from specifyweb.specify.utils.uiformatters import FormatMismatch, get_catalognumber_format
+
+
+class TestCatalogNumberTolerance(ApiTests):
+    def setUp(self):
+        super().setUp()
+        resource = patch(
+            "specifyweb.specify.utils.uiformatters.get_app_resource",
+            return_value=(r"""
+                <formats>
+                  <format name="test" class="CollectionObject" fieldName="catalogNumber">
+                    <field type="constant" size="8" value="MNHN-IC-"/>
+                    <field type="numeric" size="9" inc="true"/>
+                    <tolerance name="Ichthyology 1893" pattern="^MNHN-AC-1893-[0-9]{4}$"/>
+                    <tolerance name="Short numbers" pattern="^MNHN-IC-[0-9]{1,8}$"/>
+                    <tolerance name="Broad match" pattern="^MNHN-IC-.+$"/>
+                    <tolerance name="Invalid regex" pattern="["/>
+                  </format>
+                </formats>
+            """, "text/xml", None),
+        )
+        resource.start()
+        self.addCleanup(resource.stop)
+
+    def create_object(self, value):
+        return post_resource(self.collection, self.agent, "collectionobject", {
+            "collection": uri_for_model("collection", self.collection.id),
+            "catalognumber": value,
+        })
+
+    def test_legacy_numbers_do_not_advance_the_primary_sequence(self):
+        Collectionobject.objects.create(
+            collection=self.collection,
+            catalognumber="MNHN-IC-000123458",
+        )
+        short = self.create_object("MNHN-IC-99999999")
+        legacy = self.create_object("MNHN-AC-1893-0412")
+        self.assertEqual(short.catalognumber, "MNHN-IC-99999999")
+        self.assertEqual(legacy.catalognumber, "MNHN-AC-1893-0412")
+        generated = self.create_object("MNHN-IC-#########")
+        self.assertEqual(generated.catalognumber, "MNHN-IC-000123459")
+
+    def test_api_allows_editing_legacy_records_and_rejects_unlisted_changes(self):
+        obj = Collectionobject.objects.create(
+            collection=self.collection,
+            catalognumber="MNHN-AC-1893-0412",
+        )
+        edited = put_resource(self.collection, self.agent, "collectionobject", obj.id, obj.version, {
+            "remarks": "New determination",
+            "catalognumber": obj.catalognumber,
+        })
+        self.assertEqual(edited.remarks, "New determination")
+        updated = put_resource(self.collection, self.agent, "collectionobject", obj.id, edited.version, {
+            "catalognumber": "MNHN-AC-1893-0413",
+        })
+        self.assertEqual(updated.catalognumber, "MNHN-AC-1893-0413")
+        with self.assertRaises(FormatMismatch):
+            put_resource(self.collection, self.agent, "collectionobject", obj.id, updated.version, {
+                "catalognumber": "MNHN-AC-1893-41",
+            })
+        with self.assertRaises(FormatMismatch):
+            self.create_object("MNHN-AC-1893-41")
+
+    def test_workbench_preserves_a_tolerated_number_and_rejects_partial_matches(self):
+        options = extend_columnoptions(parse_column_options("Catalog Number"), self.collection,
+                                       "CollectionObject", "catalognumber")
+        tolerated = parse_value("CollectionObject", "catalognumber", "MNHN-AC-1893-0412", options)
+        self.assertEqual(tolerated.upload, {"catalognumber": "MNHN-AC-1893-0412"})
+        rejected = parse_value("CollectionObject", "catalognumber", "X-MNHN-AC-1893-0412", options)
+        self.assertIsInstance(rejected, WorkBenchParseFailure)
+        self.assertEqual(rejected.message, "formatMismatch")
+
+    def test_workbench_numbers_blank_rows_in_order_without_reserving_during_validation(self):
+        plan = UploadTable(
+            name="Collectionobject",
+            wbcols={"catalognumber": parse_column_options("Catalog Number")},
+            static={}, toOne={}, toMany={},
+        )
+        rows = [
+            {"Catalog Number": ""},
+            {"Catalog Number": "MNHN-IC-99999999"},
+            {"Catalog Number": "MNHN-AC-1893-41"},
+            {"Catalog Number": ""},
+        ]
+        do_upload(self.collection, rows, plan, self.agent.id, no_commit=True)
+        results = do_upload(self.collection, rows, plan, self.agent.id)
+        numbers = []
+        for result in results:
+            if isinstance(result.record_result, Uploaded):
+                obj = Collectionobject.objects.get(id=result.record_result.get_id())
+                numbers.append(obj.catalognumber)
+            else:
+                self.assertIsInstance(result.record_result, ParseFailures)
+
+        self.assertIsInstance(results[2].record_result, ParseFailures)
+        self.assertEqual(numbers, ["MNHN-IC-000000001", "MNHN-IC-99999999", "MNHN-IC-000000002"])
+
+    def test_invalid_rule_is_skipped_and_primary_format_takes_precedence(self):
+        formatter = get_catalognumber_format(self.collection, None, self.specifyuser)
+        self.assertIsNotNone(formatter)
+        self.assertEqual(len(formatter.tolerance_rules), 3)
+        self.assertIsNone(formatter.parse_input("MNHN-IC-99999999"))
+        self.assertEqual(formatter.parse_input("MNHN-IC-000123458"), ("MNHN-IC-", "000123458"))
+        with self.assertRaises(FormatMismatch):
+            formatter.parse_input("MNHN-AC-1893-0412\n")

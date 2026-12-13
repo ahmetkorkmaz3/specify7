@@ -74,30 +74,54 @@ def get_autonumber_group_filter(model, collection, format_name: str):
         return default
 
 class FormatMismatch(ValueError):
+    status_code = 400
+
     def __init__(self, *args: object, value: str, formatter: str) -> None:
         super().__init__(*args)
         self.value = value
         self.formatter = formatter
-    pass
+
+class ToleranceRule(NamedTuple):
+    name: str
+    pattern: re.Pattern[str]
 
 class UIFormatter(NamedTuple):
     model_name: str
     field_name: str
     fields: list["Field"]
     format_name: str
+    tolerance_rules: tuple[ToleranceRule, ...] = ()
+    input_template: str | None = None
 
     def parse_regexp(self) -> str:
         regexp = ''.join('(%s)' % f.wild_or_value_regexp() for f in self.fields)
         return '^%s$' % regexp
 
     def parse(self, value: str) -> Sequence[str]:
-        match = re.match(self.parse_regexp(), value)
+        match = re.fullmatch(self.parse_regexp(), value) if isinstance(value, str) else None
         if match is None:
             raise FormatMismatch(f"value {repr(value)} doesn't match formatter {self.value()}", value=repr(value), formatter=self.value())
         return match.groups()
 
+    def parse_input(self, value: str) -> Sequence[str] | None:
+        """Return primary format parts, or None for a tolerated literal value."""
+        try:
+            return self.parse(value)
+        except FormatMismatch:
+            if isinstance(value, str) and any(rule.pattern.fullmatch(value) for rule in self.tolerance_rules):
+                return None
+            raise
+
     def value(self) -> str:
         return ''.join(f.value for f in self.fields)
+
+    def autonumber_placeholder(self) -> str | None:
+        value = self.input_template if self.input_template is not None else self.value()
+        try:
+            parsed = self.parse(value)
+        except FormatMismatch:
+            return None
+        return value if self.needs_autonumber(parsed) else None
 
     def needs_autonumber(self, vals: Sequence[str]) -> bool:
         for f, v in zip(self.fields, vals):
@@ -139,7 +163,10 @@ class UIFormatter(NamedTuple):
 
     def _autonumber_queryset(self, collection, model, fieldname: str, with_year: list[str]):
         group_filter = get_autonumber_group_filter(model, collection, self.format_name)
-        objs = model.objects.filter(**{ fieldname + '__regex': self.autonumber_regexp(with_year) })
+        # SQL's $ can match before a final newline. Only full primary matches
+        # are candidates for the sequence.
+        sequence_pattern = self.autonumber_regexp(with_year)[:-1] + r'\z'
+        objs = model.objects.filter(**{fieldname + '__regex': sequence_pattern})
         return group_filter(objs).order_by('-' + fieldname)
 
     def apply_autonumbering(self, collection, obj, vals: Sequence[str]):
@@ -175,7 +202,9 @@ class UIFormatter(NamedTuple):
     def apply_scope(self, collection, autonumbering_lock_dispatcher = None) -> ScopedFormatter:
         from specifyweb.specify.utils.autonumbering import highest_autonumbering_value
         def parser(table: Table, value: str) -> str:
-            parsed = self.parse(value)
+            parsed = self.parse_input(value)
+            if parsed is None:
+                return value
             if self.needs_autonumber(parsed):
                 canonicalized = highest_autonumbering_value(
                     collection,
@@ -285,6 +314,7 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
     node = ElementTree.XML(xml).find('.//format[@name=%s]' % quoteattr(formatter_name))
     if node is None:
         return None
+    tolerance_rules = read_tolerance_rules(node)
     external = node.find('external')
     if external is not None and external.text is not None:
         name = external.text.split('.')[-1]
@@ -294,16 +324,45 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
                 'CatalogNumber',
                 [CNNField()],
                 formatter_name,
+                tolerance_rules,
             )
         else:
             return None
     else:
+        field_nodes = node.findall('field')
+        fields = list(map(new_field, field_nodes))
+        input_template = None
+        if tolerance_rules:
+            template_parts = []
+            for field, field_node in zip(fields, field_nodes):
+                if isinstance(field, YearField) and field.value == 'YEAR':
+                    template_parts.append(str(date.today().year))
+                elif isinstance(field, RegexField):
+                    template_parts.append(field_node.get('pattern') or field.value or '')
+                else:
+                    template_parts.append(field.value or '')
+            input_template = ''.join(template_parts)
         return UIFormatter(
             model_name = node.attrib['class'].split('.')[-1],
-            field_name = node.attrib['fieldname'],
-            fields = list(map(new_field, node.findall('field'))),
+            field_name = node.attrib.get('fieldname') or node.attrib['fieldName'],
+            fields = fields,
             format_name = formatter_name,
+            tolerance_rules = tolerance_rules,
+            input_template = input_template,
         )
+
+def read_tolerance_rules(format_node: ElementTree.Element) -> tuple[ToleranceRule, ...]:
+    rules = []
+    for node in format_node.findall('tolerance'):
+        name = node.get('name', '').strip()
+        pattern = node.get('pattern', '')
+        if not name or not pattern.strip():
+            continue
+        try:
+            rules.append(ToleranceRule(name, re.compile(pattern, re.ASCII)))
+        except re.error:
+            logger.warning("Invalid tolerance rule %r in formatter %r", name, format_node.get('name'))
+    return tuple(rules)
 
 def new_field(node) -> Field:
     Field = {

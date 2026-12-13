@@ -28,8 +28,8 @@ def autonumber_and_save(collection, user, obj) -> None:
                          for formatter in uiformatters
                          for value in [getattr(obj, formatter.field_name.lower())]
                          if value is not None
-                         for vals in [formatter.parse(value)]
-                         if formatter.needs_autonumber(vals)]
+                         for vals in [formatter.parse_input(value)]
+                         if vals is not None and formatter.needs_autonumber(vals)]
 
     if len(autonumber_fields) > 0:
         do_autonumbering(collection, obj, autonumber_fields)

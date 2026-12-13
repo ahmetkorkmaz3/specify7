@@ -20,7 +20,7 @@ from specifyweb.specify.utils.field_change_info import FieldChangeInfo
 from specifyweb.specify.api.filter_by_col import filter_by_collection
 from specifyweb.specify.models_utils.models_by_table_id import get_model_by_table_id
 from specifyweb.specify.models_utils.relationships import get_recordset_info, get_related_or_none, handle_fk_fields, handle_to_many, is_dependent_field
-from specifyweb.specify.utils.uiformatters import AutonumberOverflowException
+from specifyweb.specify.utils.uiformatters import AutonumberOverflowException, FormatMismatch, get_catalognumber_format
 from specifyweb.specify.api.validators import GetCollectionForm, cleanData, fld_change_info
 
 logger = logging.getLogger(__name__)
@@ -134,6 +134,19 @@ def update_obj(collection, agent, name: str, id, version, data: dict[str, Any], 
     dirty = fk_dirty + set_fields_from_data(obj, data)
 
     check_field_permissions(collection, agent, obj, [d['field_name'] for d in dirty], "update")
+
+    if isinstance(obj, models.Collectionobject) and obj.catalognumber is not None:
+        if any(change['field_name'] in {'catalognumber', 'collectionobjecttype'} for change in dirty):
+            format_name = getattr(obj.collectionobjecttype, 'catalognumberformatname', None)
+            formatter = get_catalognumber_format(collection, format_name, agent.specifyuser)
+            if formatter is not None:
+                parsed = formatter.parse_input(obj.catalognumber)
+                if parsed is not None and formatter.needs_autonumber(parsed):
+                    raise FormatMismatch(
+                        "An auto-numbering placeholder can only be used on creation.",
+                        value=repr(obj.catalognumber),
+                        formatter=formatter.value(),
+                    )
 
     if hasattr(obj, 'modifiedbyagent'):
         setattr(obj, 'modifiedbyagent', agent)

@@ -426,7 +426,8 @@ def do_upload(
                     cache = _cache
                     raise Rollback("failed row")
                 
-                autonum_dispatcher.commit_highest()
+                if not no_commit:
+                    autonum_dispatcher.commit_highest()
 
         toc = time.perf_counter()
         logger.info(f"finished upload of {len(results)} rows in {toc-tic}s")

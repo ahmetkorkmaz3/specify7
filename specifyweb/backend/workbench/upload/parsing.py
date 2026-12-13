@@ -52,10 +52,10 @@ def filter_and_upload(f: Filter, column: str, disambiguation_behavior: Disambigu
     return ParseResult(f, f, None, column, None, disambiguation_behavior)
 
 
-def parse_many(tablename: str, mapping: dict[str, ExtendedColumnOptions], row: Row) -> tuple[list[ParseResult], list[WorkBenchParseFailure]]:
+def parse_many(tablename: str, mapping: dict[str, ExtendedColumnOptions], row: Row, *,
+               autonumber_blanks: bool = False) -> tuple[list[ParseResult], list[WorkBenchParseFailure]]:
     results = [
-        parse_value(tablename, fieldname,
-                    row[colopts.column], colopts)
+        parse_value(tablename, fieldname, row[colopts.column], colopts, autonumber_blanks=autonumber_blanks)
         for fieldname, colopts in mapping.items()
     ]
     return (
@@ -64,13 +64,17 @@ def parse_many(tablename: str, mapping: dict[str, ExtendedColumnOptions], row: R
     )
 
 
-def parse_value(tablename: str, fieldname: str, value_in: str, colopts: ExtendedColumnOptions) -> ParseResult | WorkBenchParseFailure:
+def parse_value(tablename: str, fieldname: str, value_in: str, colopts: ExtendedColumnOptions, *,
+                autonumber_blanks: bool = False) -> ParseResult | WorkBenchParseFailure:
     required_by_schema = colopts.schemaitem and colopts.schemaitem.isrequired
 
     result: ParseResult | WorkBenchParseFailure
     was_blank = value_in.strip() == ""
     if was_blank:
-        if colopts.default is None:
+        default = colopts.default
+        if default is None and autonumber_blanks:
+            default = colopts.blank_autonumber
+        if default is None:
             missing_required = (
                 "field is required by upload plan mapping" if not colopts.nullAllowed else
                 "field is required by schema config" if required_by_schema else
@@ -79,8 +83,7 @@ def parse_value(tablename: str, fieldname: str, value_in: str, colopts: Extended
             result = ParseResult({fieldname: None}, {fieldname: None},
                                  None, colopts.column, missing_required, colopts.disambiguationBehavior)
         else:
-            result = _parse(tablename, fieldname,
-                            colopts, colopts.default)
+            result = _parse(tablename, fieldname, colopts, default)
     else:
         result = _parse(tablename, fieldname,
                         colopts, value_in.strip())

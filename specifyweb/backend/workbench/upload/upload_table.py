@@ -225,7 +225,9 @@ class ScopedUploadTable(NamedTuple):
             parseFails: list[WorkBenchParseFailure] = []
             current_id = None
         else:
-            parsedFields, parseFails = parse_many(self.name, self.wbcols, row)
+            parsedFields, parseFails = parse_many(
+                self.name, self.wbcols, row, autonumber_blanks=self.match_payload is None
+            )
 
         toOne: dict[str, BoundUploadable] = {}
         for fieldname, uploadable in self.toOne.items():
