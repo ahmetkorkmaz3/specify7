@@ -115,3 +115,14 @@ class TestCatalogNumberTolerance(ApiTests):
         self.assertEqual(formatter.parse_input("MNHN-IC-000123458"), ("MNHN-IC-", "000123458"))
         with self.assertRaises(FormatMismatch):
             formatter.parse_input("MNHN-AC-1893-0412\n")
+
+    def test_next_catalog_number_preview_does_not_reserve_a_number(self):
+        self.create_object("MNHN-IC-99999999")
+        self.client.force_login(self.specifyuser)
+        for _ in range(2):
+            response = self.client.get("/series/next_catalog_number/", {
+                "formatter": "test",
+                "placeholder": "MNHN-IC-#########",
+            })
+            self.assertEqual(response.json(), {"value": "MNHN-IC-000000001"})
+        self.assertEqual(self.create_object("MNHN-IC-#########").catalognumber, "MNHN-IC-000000001")

@@ -5,11 +5,39 @@
 import json
 
 from django import http
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
+from specifyweb.backend.permissions.permissions import enforce
 from specifyweb.specify.api.crud import get_model
-from specifyweb.specify.utils.uiformatters import get_uiformatter_by_name
+from specifyweb.specify.models import Collectionobject
+from specifyweb.specify.utils.uiformatters import (
+    AutonumberOverflowException,
+    FormatMismatch,
+    get_uiformatter_by_name,
+)
 from specifyweb.specify.views import login_maybe_required, openapi
+
+
+@login_maybe_required
+@require_GET
+def next_catalog_number(request: http.HttpRequest):
+    collection = request.specify_collection
+    enforce(collection, request.specify_user_agent, ['/table/collectionobject'], 'read')
+    formatter = get_uiformatter_by_name(collection, request.specify_user, request.GET.get('formatter', ''))
+    if (formatter is None or formatter.model_name.lower() != 'collectionobject'
+            or formatter.field_name.lower() != 'catalognumber'):
+        return http.JsonResponse({'value': None})
+
+    try:
+        parts = formatter.parse(request.GET.get('placeholder', ''))
+        value = (
+            formatter.autonumber_now(collection, Collectionobject, parts)
+            if formatter.needs_autonumber(parts) else None
+        )
+    except (FormatMismatch, AutonumberOverflowException):
+        value = None
+    return http.JsonResponse({'value': value})
+
 
 @openapi(schema={
     "post": {

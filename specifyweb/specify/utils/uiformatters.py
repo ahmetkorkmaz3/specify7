@@ -10,7 +10,6 @@ from typing import NamedTuple
 from collections.abc import Callable
 from collections.abc import Sequence
 from xml.etree import ElementTree
-from xml.sax.saxutils import quoteattr
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import connection
@@ -311,7 +310,10 @@ class CNNField(NumericField):
 
 def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatter | None:
     xml, _, __ = get_app_resource(collection, user, "UIFormatters")
-    node = ElementTree.XML(xml).find('.//format[@name=%s]' % quoteattr(formatter_name))
+    node = next(
+        (node for node in ElementTree.XML(xml).iter('format') if node.get('name') == formatter_name),
+        None,
+    )
     if node is None:
         return None
     tolerance_rules = read_tolerance_rules(node)
