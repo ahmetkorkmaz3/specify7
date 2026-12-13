@@ -93,6 +93,8 @@ export type FieldFormatter = SpecToJson<
 
 export type FieldFormatterPart = FieldFormatter['parts'][number];
 
+export type ToleranceRule = FieldFormatter['toleranceRules'][number];
+
 const formatterSpec = f.store(() =>
   createXmlSpec({
     isSystem: pipe(
@@ -123,6 +125,24 @@ const formatterSpec = f.store(() =>
     external: pipe(
       syncers.xmlChild('external', 'optional'),
       syncers.maybe(syncers.xmlContent)
+    ),
+    toleranceRules: pipe(
+      syncers.xmlChildren('tolerance'),
+      syncers.map(
+        syncers.object(
+          createXmlSpec({
+            name: pipe(
+              syncers.xmlAttribute('name', 'required'),
+              syncers.default(localized(''))
+            ),
+            pattern: pipe(
+              syncers.xmlAttribute('pattern', 'required', false),
+              syncers.default(localized(''))
+            ),
+            example: syncers.xmlAttribute('example', 'skip', false),
+          })
+        )
+      )
     ),
     parts: pipe(
       syncers.xmlChildren('field'),

@@ -19,8 +19,9 @@ import { tables } from '../DataModel/tables';
 import { error } from '../Errors/assert';
 import { load } from '../InitialContext';
 import { xmlToSpec } from '../Syncer/xmlUtils';
-import type { FieldFormatter, FieldFormatterPart } from './spec';
+import type { FieldFormatter, FieldFormatterPart, ToleranceRule } from './spec';
 import { fieldFormattersSpec, trimRegexString } from './spec';
+import { compileTolerancePattern } from './tolerance';
 
 let uiFormatters: IR<UiFormatter>;
 let uiFormattersGeneration = 0;
@@ -79,7 +80,7 @@ export function resolveFieldFormatter(
   if (typeof formatter.external === 'string') {
     return parseJavaClassName(formatter.external) ===
       'CatalogNumberUIFieldFormatter'
-      ? new CatalogNumberNumeric()
+      ? new CatalogNumberNumeric(formatter.toleranceRules)
       : parseJavaClassName(formatter.external) ===
           'CatalogNumberStringUIFieldFormatter'
         ? new CatalogNumberString()
@@ -100,13 +101,16 @@ export function resolveFieldFormatter(
       formatter.table,
       formatter.field,
       formatter.name,
-      index
+      index,
+      formatter.toleranceRules
     );
   }
 }
 
 /* eslint-disable functional/no-class */
 export class UiFormatter {
+  readonly #toleranceRules: RA<ToleranceRule>;
+
   public constructor(
     public readonly isSystem: boolean,
     public readonly title: LocalizedString,
@@ -115,8 +119,15 @@ export class UiFormatter {
     // The field which this formatter is formatting
     public readonly field: LiteralField | undefined,
     public readonly name: string,
-    public readonly originalIndex = 0
-  ) {}
+    public readonly originalIndex = 0,
+    toleranceRules: RA<ToleranceRule> = []
+  ) {
+    this.#toleranceRules = toleranceRules;
+  }
+
+  public get toleranceRules(): RA<ToleranceRule> {
+    return this.#toleranceRules;
+  }
 
   public get defaultValue(): string {
     return this.parts.map((part) => part.defaultValue).join('');
@@ -151,7 +162,7 @@ export class UiFormatter {
 
   public parse(value: string): RA<string> | undefined {
     const match = this.regex.exec(value);
-    return match?.slice(1);
+    return match?.[0] === value ? match.slice(1) : undefined;
   }
 
   public canAutonumber(): boolean {
@@ -164,7 +175,17 @@ export class UiFormatter {
 
   public format(value: string): LocalizedString | undefined {
     const parsed = this.parse(value);
-    return parsed === undefined ? undefined : this.canonicalize(parsed);
+    if (parsed !== undefined) return this.canonicalize(parsed);
+    return this.findToleranceRule(value) === undefined
+      ? undefined
+      : localized(value);
+  }
+
+  public findToleranceRule(value: string): ToleranceRule | undefined {
+    return this.toleranceRules.find(
+      ({ name, pattern }) =>
+        Boolean(name?.trim()) && compileTolerancePattern(pattern)?.test(value)
+    );
   }
 
   public canonicalize(values: RA<string>): LocalizedString {
@@ -345,7 +366,7 @@ class CatalogNumberNumericField extends NumericPart {
 
 // REFACTOR: tables.CollectionObject is always undefined in the global scope
 export class CatalogNumberNumeric extends UiFormatter {
-  public constructor() {
+  public constructor(toleranceRules?: RA<ToleranceRule>) {
     super(
       true,
       formsText.catalogNumberNumericFormatter(),
@@ -359,7 +380,9 @@ export class CatalogNumberNumeric extends UiFormatter {
       ],
       tables.CollectionObject,
       tables.CollectionObject?.getLiteralField('catalogNumber'),
-      'CatalogNumberNumeric'
+      'CatalogNumberNumeric',
+      0,
+      toleranceRules
     );
   }
 }

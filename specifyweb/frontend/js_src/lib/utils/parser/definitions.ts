@@ -18,6 +18,7 @@ import { userPreferences } from '../../components/Preferences/userPreferences';
 import { commonText } from '../../localization/common';
 import { formsText } from '../../localization/forms';
 import { queryText } from '../../localization/query';
+import { resourcesText } from '../../localization/resources';
 import { testTime } from '../../tests/testTime';
 import { dayjs } from '../dayJs';
 import { f } from '../functools';
@@ -370,9 +371,12 @@ export function fieldFormatterToParser(
   field: Partial<LiteralField | Relationship>,
   formatter: UiFormatter
 ): Parser {
-  const title = formsText.requiredFormat({
-    format: formatter.placeholder,
-  });
+  const hasToleranceRules = formatter.toleranceRules.length > 0;
+  const title = hasToleranceRules
+    ? resourcesText.requiredFormatWithTolerance({
+        format: formatter.placeholder,
+      })
+    : formsText.requiredFormat({ format: formatter.placeholder });
 
   const autoNumberingConfig = userPreferences.get(
     'form',
@@ -390,9 +394,16 @@ export function fieldFormatterToParser(
   const canAutoNumber = formatter.canAutonumber() && autoNumberingEnabled;
 
   return {
-    pattern: formatter.regex,
+    // A native pattern for the primary format would reject tolerated values.
+    pattern: hasToleranceRules ? undefined : formatter.regex,
     title,
-    formatters: [stringGuard(formatter.parse.bind(formatter))],
+    formatters: [
+      stringGuard(
+        hasToleranceRules
+          ? formatter.format.bind(formatter)
+          : formatter.parse.bind(formatter)
+      ),
+    ],
     validators: [
       (value): string | undefined =>
         value === undefined || value === null ? title : undefined,
@@ -402,8 +413,9 @@ export function fieldFormatterToParser(
       field.type === undefined
         ? undefined
         : parserFromType(field.type as ExtendedJavaType).type,
-    parser: (value: unknown): string =>
-      formatter.canonicalize(value as RA<string>),
+    parser: hasToleranceRules
+      ? undefined
+      : (value: unknown): string => formatter.canonicalize(value as RA<string>),
     value: canAutoNumber ? formatter.defaultValue : undefined,
   };
 }

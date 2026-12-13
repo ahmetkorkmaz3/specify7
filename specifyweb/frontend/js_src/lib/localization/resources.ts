@@ -1357,6 +1357,66 @@ export const resourcesText = createDictionary({
     'hr-hr': '(neusklađeno)',
     nb: '(ikke-samsvarende)',
   },
+  requiredFormatWithTolerance: {
+    'en-us':
+      'Enter {format:string} or a catalog number that matches a tolerance rule.',
+    'fr-fr':
+      'Saisissez {format:string} ou un numéro de catalogue qui correspond à une règle de tolérance.',
+  },
+  primaryFormat: {
+    'en-us': 'Primary format',
+    'fr-fr': 'Format principal',
+  },
+  toleratedFormats: {
+    'en-us': 'Tolerated catalog number formats',
+    'fr-fr': 'Formats de numéro de catalogue tolérés',
+  },
+  toleranceRuleDescription: {
+    'en-us':
+      'Each rule matches the entire catalog number. Values accepted by these rules are saved as entered and stay outside the auto-numbering sequence.',
+    'fr-fr':
+      'Chaque règle s’applique au numéro de catalogue complet. Les valeurs acceptées par ces règles sont enregistrées telles quelles, hors de la séquence de numérotation automatique.',
+  },
+  addToleranceRule: {
+    'en-us': 'Add tolerance rule',
+    'fr-fr': 'Ajouter une règle de tolérance',
+  },
+  saveToleranceRule: {
+    'en-us': 'Save rule',
+    'fr-fr': 'Enregistrer la règle',
+  },
+  toleranceRuleExample: {
+    'en-us': 'Example (optional)',
+    'fr-fr': 'Exemple (facultatif)',
+  },
+  duplicateToleranceRule: {
+    'en-us': 'A tolerance rule already has this name.',
+    'fr-fr': 'Une règle de tolérance porte déjà ce nom.',
+  },
+  invalidToleranceRegex: {
+    'en-us': 'Enter a valid regular expression.',
+    'fr-fr': 'Saisissez une expression régulière valide.',
+  },
+  invalidToleranceExample: {
+    'en-us': 'The example must match this rule.',
+    'fr-fr': 'L’exemple doit correspondre à cette règle.',
+  },
+  toleranceExampleMatchesPrimary: {
+    'en-us': 'The example matches the primary format, which takes precedence.',
+    'fr-fr': 'L’exemple correspond au format principal, qui est prioritaire.',
+  },
+  acceptedByToleranceRule: {
+    'en-us': 'Accepted by tolerance rule “{name:string}”',
+    'fr-fr': 'Accepté par la règle de tolérance « {name:string} »',
+  },
+  previewNextCatalogNumber: {
+    'en-us': 'Preview next catalog number',
+    'fr-fr': 'Aperçu du prochain numéro de catalogue',
+  },
+  nextCatalogNumberUnavailable: {
+    'en-us': 'No preview is available for the saved format.',
+    'fr-fr': 'Aucun aperçu n’est disponible pour le format enregistré.',
+  },
   value: {
     'en-us': 'Value',
     'de-ch': 'Wert',

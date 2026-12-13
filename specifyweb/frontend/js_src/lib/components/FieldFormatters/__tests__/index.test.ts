@@ -1,14 +1,21 @@
 import { mockTime, requireContext } from '../../../tests/helpers';
+import { fieldFormatterToParser } from '../../../utils/parser/definitions';
+import { parseValue } from '../../../utils/parser/parse';
+import { localized } from '../../../utils/types';
 import { getField } from '../../DataModel/helpers';
 import { tables } from '../../DataModel/tables';
+import { syncers } from '../../Syncer/syncers';
+import { toSimpleXmlNode, xmlToJson } from '../../Syncer/xmlToJson';
+import { updateXml } from '../../Syncer/xmlToString';
+import { xmlToSpec } from '../../Syncer/xmlUtils';
 import {
-  UiFormatter,
   fetchContext,
   fieldFormatterTypeMapper,
   getUiFormatters,
+  resolveFieldFormatter,
+  UiFormatter,
 } from '..';
-import { exportsForTests } from '../spec';
-import { localized } from '../../../utils/types';
+import { exportsForTests, fieldFormattersSpec } from '../spec';
 
 const { trimRegexString } = exportsForTests;
 
@@ -20,6 +27,71 @@ test('regular expression anchors and JavaScript slashes are removed', () => {
 
 mockTime();
 requireContext();
+
+test('catalog numbers use the primary format first, then whole tolerance rules', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats>
+      <format name="CatalogNumberNumeric" system="true">
+        <external>edu.ku.brc.specify.ui.CatalogNumberUIFieldFormatter</external>
+        <tolerance name="Short numbers" pattern="[0-9]{1,8}"/>
+        <tolerance name="Legacy series" pattern="MNHN-(AC|IC)-[0-9]{4}" example="MNHN-AC-0412"/>
+        <tolerance name="Repeated prefix" pattern="(MNHN)-\\1-[0-9]{4}"/>
+      </format>
+    </formats>`,
+    'text/xml'
+  );
+  const xmlSpec = fieldFormattersSpec();
+  const syncer = syncers.object(xmlSpec);
+  const parsed = syncer.serializer(
+    toSimpleXmlNode(xmlToJson(xml.documentElement))
+  );
+  const [spec] = parsed.fieldFormatters;
+  const updatedRules = [
+    ...spec.toleranceRules.slice(1),
+    {
+      name: localized('Series B'),
+      pattern: localized('B-[0-9]+'),
+      example: localized('B-12'),
+    },
+  ];
+  const roundTripped = new DOMParser().parseFromString(
+    updateXml(
+      syncer.deserializer({
+        ...parsed,
+        fieldFormatters: [{ ...spec, toleranceRules: updatedRules }],
+      })
+    ),
+    'text/xml'
+  );
+  const savedRules = xmlToSpec(roundTripped.documentElement, xmlSpec)
+    .fieldFormatters[0].toleranceRules;
+  expect(
+    savedRules.map(({ name, pattern, example }) => [name, pattern, example])
+  ).toEqual(
+    updatedRules.map(({ name, pattern, example }) => [name, pattern, example])
+  );
+  const formatter = resolveFieldFormatter(spec, 0)!;
+  const parser = fieldFormatterToParser({}, formatter);
+
+  expect(parser.value).toBe('#########');
+  expect(parser.pattern).toBeUndefined();
+  expect(parseValue(parser, undefined, '4')).toMatchObject({
+    isValid: true,
+    parsed: '000000004',
+  });
+  expect(parseValue(parser, undefined, 'MNHN-AC-0412')).toMatchObject({
+    isValid: true,
+    parsed: 'MNHN-AC-0412',
+  });
+  expect(formatter.findToleranceRule('MNHN-IC-0412')?.name).toBe(
+    'Legacy series'
+  );
+  expect(formatter.format('MNHN-MNHN-0412')).toBe('MNHN-MNHN-0412');
+  expect(formatter.format('MNHN-IC-0412\n')).toBeUndefined();
+  expect(parseValue(parser, undefined, 'MNHN-AC-41')).toMatchObject({
+    isValid: false,
+  });
+});
 
 test('field formatters are fetched and parsed correctly', async () =>
   expect(fetchContext).resolves.toMatchSnapshot());

@@ -1,17 +1,21 @@
 import React from 'react';
 
+import { commonText } from '../../localization/common';
 import { resourcesText } from '../../localization/resources';
 import { schemaText } from '../../localization/schema';
+import { ajax } from '../../utils/ajax';
 import {
   fieldFormatterToParser,
   getValidationAttributes,
 } from '../../utils/parser/definitions';
 import type { GetSet, RA } from '../../utils/types';
-import { ErrorMessage } from '../Atoms';
+import { ErrorMessage, H3 } from '../Atoms';
+import { Button } from '../Atoms/Button';
 import { className } from '../Atoms/className';
 import { Input, Label } from '../Atoms/Form';
 import type { AnySchema } from '../DataModel/helperTypes';
 import type { SpecifyResource } from '../DataModel/legacyTypes';
+import { parseJavaClassName } from '../DataModel/resource';
 import type { LiteralField, Relationship } from '../DataModel/specifyField';
 import { genericTables } from '../DataModel/tables';
 import { softError } from '../Errors/assert';
@@ -23,6 +27,7 @@ import type { UiFormatter } from '.';
 import { resolveFieldFormatter } from '.';
 import { FieldFormatterParts } from './Parts';
 import type { FieldFormatter } from './spec';
+import { ToleranceRules } from './ToleranceRules';
 
 export function FieldFormatterElement({
   item,
@@ -30,15 +35,25 @@ export function FieldFormatterElement({
   readonly item: GetSet<FieldFormatter>;
 }): JSX.Element {
   const [fieldFormatter] = item;
+  const isCatalogNumber =
+    fieldFormatter.table?.name === 'CollectionObject' &&
+    fieldFormatter.field?.name === 'catalogNumber';
   return (
     <>
       <FieldPicker fieldFormatter={item} />
       {fieldFormatter.external === undefined &&
       typeof fieldFormatter.table === 'object' ? (
-        <FieldFormatterParts fieldFormatter={item} />
+        <>
+          {isCatalogNumber && <H3>{resourcesText.primaryFormat()}</H3>}
+          <FieldFormatterParts fieldFormatter={item} />
+        </>
       ) : (
         <ErrorMessage>{resourcesText.editorNotAvailable()}</ErrorMessage>
       )}
+      {isCatalogNumber &&
+        (fieldFormatter.external === undefined ||
+          parseJavaClassName(fieldFormatter.external) ===
+            'CatalogNumberUIFieldFormatter') && <ToleranceRules item={item} />}
       <FieldFormatterPreview fieldFormatter={fieldFormatter} />
     </>
   );
@@ -115,9 +130,26 @@ function FieldFormatterPreview({
       ),
     [fieldFormatter, resolvedFormatter]
   );
+  const catalogNumberPlaceholder =
+    fieldFormatter.table?.name === 'CollectionObject' &&
+    fieldFormatter.field?.name === 'catalogNumber' &&
+    resolvedFormatter?.canAutonumber() === true
+      ? resolvedFormatter.defaultValue
+      : undefined;
   return typeof fieldFormatter.table === 'object' &&
     hasTablePermission(fieldFormatter.table.name, 'read') ? (
     <>
+      {catalogNumberPlaceholder !== undefined && (
+        <NextCatalogNumberPreview
+          key={JSON.stringify([
+            fieldFormatter.name,
+            catalogNumberPlaceholder,
+            fieldFormatter.parts,
+          ])}
+          formatterName={fieldFormatter.name}
+          placeholder={catalogNumberPlaceholder}
+        />
+      )}
       <FieldFormatterPreviewField
         field={fieldFormatter.field}
         resolvedFormatter={resolvedFormatter}
@@ -128,6 +160,54 @@ function FieldFormatterPreview({
       />
     </>
   ) : null;
+}
+
+function NextCatalogNumberPreview({
+  formatterName,
+  placeholder,
+}: {
+  readonly formatterName: string;
+  readonly placeholder: string;
+}): JSX.Element {
+  const [value, setValue] = React.useState<string | null>();
+  const [isLoading, setIsLoading] = React.useState(false);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button.Small
+        disabled={isLoading}
+        onClick={(): void => {
+          setIsLoading(true);
+          const query = new URLSearchParams({
+            formatter: formatterName,
+            placeholder,
+          });
+          ajax<{ readonly value: string | null }>(
+            `/series/next_catalog_number/?${query.toString()}`,
+            {
+              headers: { Accept: 'application/json' },
+              cache: 'no-store',
+              errorMode: 'silent',
+            }
+          )
+            .then(({ data }) => setValue(data.value))
+            .finally(() => setIsLoading(false))
+            .catch(() => setValue(null));
+        }}
+      >
+        {resourcesText.previewNextCatalogNumber()}
+      </Button.Small>
+      <span aria-live="polite">
+        {isLoading ? (
+          commonText.loading()
+        ) : value === null ? (
+          resourcesText.nextCatalogNumberUnavailable()
+        ) : value === undefined ? undefined : (
+          <code>{value}</code>
+        )}
+      </span>
+    </div>
+  );
 }
 
 function formatterToPreview(
@@ -144,11 +224,25 @@ function formatterToPreview(
   const value = String(resource.get(field.name) ?? '');
   if (value.length === 0) return resolvedFormatter.defaultValue;
 
+  const status = formatStatus(resolvedFormatter, value);
   const formatted = resolvedFormatter.format(value);
+  return status === undefined
+    ? (formatted ?? value)
+    : `${formatted ?? value} · ${status}`;
+}
 
-  return formatted === undefined
-    ? `${value} ${resourcesText.nonConformingInline()}`
-    : formatted;
+function formatStatus(
+  formatter: UiFormatter,
+  value: string
+): string | undefined {
+  if (formatter.parse(value) !== undefined)
+    return formatter.toleranceRules.length > 0
+      ? resourcesText.primaryFormat()
+      : undefined;
+  const rule = formatter.findToleranceRule(value);
+  return rule === undefined
+    ? resourcesText.nonConformingInline()
+    : resourcesText.acceptedByToleranceRule({ name: rule.name });
 }
 
 function FieldFormatterPreviewField({
@@ -159,10 +253,6 @@ function FieldFormatterPreviewField({
   readonly resolvedFormatter: UiFormatter | undefined;
 }): JSX.Element | null {
   const [value, setValue] = React.useState<string>('');
-  const isConforming = React.useMemo(
-    () => resolvedFormatter?.parse(value) !== undefined,
-    [value, resolvedFormatter]
-  );
   const parser = React.useMemo(
     () =>
       field === undefined || resolvedFormatter === undefined
@@ -173,17 +263,20 @@ function FieldFormatterPreviewField({
 
   const validationAttributes = getValidationAttributes(parser);
   return resolvedFormatter === undefined ? null : (
-    <Label.Block>
-      {`${resourcesText.exampleField()} ${
-        isConforming ? '' : resourcesText.nonConformingInline()
-      }`}
-      <Input.Generic
-        type="text"
-        value={value}
-        onValueChange={setValue}
-        {...validationAttributes}
-        required={false}
-      />
-    </Label.Block>
+    <div>
+      <Label.Block>
+        {resourcesText.exampleField()}
+        <Input.Generic
+          type="text"
+          value={value}
+          onValueChange={setValue}
+          {...validationAttributes}
+          required={false}
+        />
+      </Label.Block>
+      <p aria-live="polite">
+        {value === '' ? undefined : formatStatus(resolvedFormatter, value)}
+      </p>
+    </div>
   );
 }
