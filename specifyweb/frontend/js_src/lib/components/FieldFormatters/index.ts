@@ -184,50 +184,40 @@ export class UiFormatter {
         literals[literals.length - 1] += part.placeholder;
         return false;
       });
-      const pattern =
-        slots
-          .map(
-            (part, index) =>
-              escapeRegExp(literals[index]) +
-              `(?<slot${index}>${part.placeholderOrValueAsRegex})`
-          )
-          .join('') + escapeRegExp(literals[slots.length]);
-      // Named captures avoid counting groups inside user-defined regex parts.
-      let matcher: RegExp | undefined;
-      try {
-        // eslint-disable-next-line require-unicode-regexp
-        matcher = new RegExp(`^${pattern}$`);
-      } catch {
-        // The editor can supply incomplete expressions.
-      }
       return {
         label: template || variant.inputPattern,
         automatic,
         literals,
         slots,
         split(value: string) {
-          if (
-            slots.length === 1 &&
-            variant.#inputRegex?.exec(value)?.[0] === value
-          )
+          const match = variant.#inputRegex?.exec(value);
+          if (match?.[0] !== value) return undefined;
+          if (slots.length === 1)
             return [
               value.slice(
                 literals[0].length,
                 value.length - literals[1].length
               ),
             ];
-          const match = matcher?.exec(value);
-          return match?.[0] === value
-            ? slots.map((_, index) => match.groups![`slot${index}`])
-            : undefined;
+          return variant.parts.flatMap((part, index) =>
+            part instanceof ConstantPart ? [] : [match.groups![`part${index}`]]
+          );
         },
       };
     });
   }
 
   public get inputPattern(): string {
+    // A standalone regex may contain numbered backreferences. Only add
+    // named captures when we need to separate multiple editable parts.
+    const capture =
+      this.parts.filter((part) => !(part instanceof ConstantPart)).length > 1;
     return this.parts
-      .map((part) => `(?:${part.placeholderOrValueAsRegex})`)
+      .map((part, index) =>
+        capture && !(part instanceof ConstantPart)
+          ? `(?<part${index}>${part.placeholderOrValueAsRegex})`
+          : `(?:${part.placeholderOrValueAsRegex})`
+      )
       .join('');
   }
 

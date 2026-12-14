@@ -75,6 +75,14 @@ export function SegmentedField({
     handleChange(next, false);
   };
   const edit = (index: number, text: string): void => {
+    const sequence = format.automatic ? format : sequences[0];
+    const part = sequence?.slots[index];
+    if (text === '' && part?.type === 'numeric' && part.canAutonumber())
+      return commit({
+        format: sequence,
+        values: replaceItem(values, index, part.placeholder),
+      });
+
     const updated = replaceItem(values, index, text);
     // An exact match (including a shorter alternative) wins over padding.
     // Store the complete number immediately for validation and keyboard saves.
@@ -82,10 +90,8 @@ export function SegmentedField({
       const exact = resolveSegments(formats, join(format, updated));
       // The built-in numeric formatter accepts short input and canonicalizes
       // it to nine digits. Its exact matches still need a padding preview.
-      if (exact && exact.format.slots[index]?.canonicalize(text) === text) {
-        commit({ format, values: updated }, true);
-        return;
-      }
+      if (exact && exact.format.slots[index]?.canonicalize(text) === text)
+        return commit({ format, values: updated }, true);
       for (const candidate of compatible) {
         const part = candidate.slots[index];
         if (part.type !== 'numeric' || text.length >= part.size) continue;
@@ -98,12 +104,11 @@ export function SegmentedField({
           (compatible.length > 1 && !candidate.split(full))
         )
           continue;
-        commit({
+        return commit({
           format: candidate,
           values: padded,
           preview: { index, zeros },
         });
-        return;
       }
     }
     commit({ format, values: updated }, true);
@@ -234,21 +239,6 @@ export function SegmentedField({
                   onValueChange={(text) => {
                     if (!options.some((part) => part.acceptsPartial(text)))
                       return;
-                    // Keep the sequence token in the saved value only. Clearing
-                    // a manual alternative can restore its shared auto-number.
-                    const sequence = format.automatic ? format : sequences[0];
-                    const part = sequence?.slots[index];
-                    if (
-                      text === '' &&
-                      part?.type === 'numeric' &&
-                      part.canAutonumber()
-                    ) {
-                      commit({
-                        format: sequence,
-                        values: replaceItem(values, index, part.placeholder),
-                      });
-                      return;
-                    }
                     edit(index, text);
                   }}
                 />
