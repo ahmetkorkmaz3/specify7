@@ -5,7 +5,6 @@ import { formsText } from '../../localization/forms';
 import { schemaText } from '../../localization/schema';
 import type { RA } from '../../utils/types';
 import { replaceItem } from '../../utils/utils';
-import { Button } from '../Atoms/Button';
 import { Input, Select } from '../Atoms/Form';
 import type { Format, Formats } from './segments';
 import {
@@ -98,13 +97,21 @@ export function SegmentedField({
         }
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget))
-          handleChange(value);
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        // Existing records do not receive new-record defaults on load.
+        if (required && value === '' && sequences.length === 1)
+          requestNumber(sequences[0]);
+        else handleChange(value);
       }}
     >
       {name !== undefined && <input type="hidden" name={name} value={value} />}
       {format.literals.map((_, index) => {
         const slot = format.slots[index];
+        const masked =
+          format.automatic &&
+          slot?.type === 'numeric' &&
+          slot.canAutonumber() &&
+          values[index] === slot.placeholder;
         const options =
           slot === undefined
             ? []
@@ -166,21 +173,29 @@ export function SegmentedField({
                 style={{
                   flexBasis: `${Math.min(12, Math.max(slot.size, 3))}ch`,
                 }}
-                required={required && index === 0}
+                required={required && index === 0 && !masked}
                 inputMode={numeric ? 'numeric' : undefined}
                 maxLength={Number.isFinite(size) ? size : undefined}
                 placeholder={slot.regexPlaceholder ?? slot.defaultValue}
-                value={values[index]}
-                onFocus={(event) => {
-                  if (
-                    slot.canAutonumber() &&
-                    values[index] === slot.placeholder
-                  )
-                    event.currentTarget.select();
-                }}
+                value={masked ? '' : values[index]}
                 onValueChange={(text) => {
                   if (!options.some((part) => part.acceptsPartial(text)))
                     return;
+                  // Keep the sequence token in the saved value only. Clearing
+                  // a manual alternative can restore its shared auto-number.
+                  const sequence = format.automatic ? format : sequences[0];
+                  const part = sequence?.slots[index];
+                  if (
+                    text === '' &&
+                    part?.type === 'numeric' &&
+                    part.canAutonumber()
+                  ) {
+                    commit({
+                      format: sequence,
+                      values: replaceItem(values, index, part.placeholder),
+                    });
+                    return;
+                  }
                   commit(
                     { format, values: replaceItem(values, index, text) },
                     true
@@ -191,14 +206,7 @@ export function SegmentedField({
           </React.Fragment>
         );
       })}
-      {sequences.length === 1 ? (
-        <Button.Icon
-          icon="arrowPath"
-          className="px-1 text-gray-600 dark:text-gray-200"
-          title={`${formsText.autoNumber()} ${sequences[0].label}`}
-          onClick={() => requestNumber(sequences[0])}
-        />
-      ) : sequences.length > 1 ? (
+      {sequences.length > 1 ? (
         <Select
           className={`${control} ${fixedStyle} !w-auto max-w-full`}
           aria-label={formsText.autoNumber()}

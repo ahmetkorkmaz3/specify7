@@ -55,10 +55,13 @@ test('new records can change sequence and enter a manual value', async () => {
   const { resource, user } = renderField();
   const [prefix, series] = screen.getAllByRole('combobox');
   const input = screen.getByRole('textbox');
-  expect(input).toHaveValue('####');
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', '####');
+  expect(screen.queryByRole('button')).toBeNull();
   expect(series).toHaveDisplayValue('TOL-');
   await user.selectOptions(series, 'OLD-');
-  expect(input).toHaveValue('###');
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', '###');
   expect(resource.get('text1')).toBe('DEMO-OLD-###');
   await user.selectOptions(prefix, 'REF-');
   expect(screen.getAllByRole('combobox')).toHaveLength(1);
@@ -67,7 +70,7 @@ test('new records can change sequence and enter a manual value', async () => {
   expect(resource.get('text1')).toBe('REF-42');
 });
 
-test('switching compatible prefixes preserves leading zeros and allows explicit renumbering', async () => {
+test('switching compatible prefixes preserves leading zeros and restores auto-numbering on clear', async () => {
   const { resource, user } = renderField('DEMO-OLD-007');
   const [prefix, series] = screen.getAllByRole('combobox');
   expect(prefix).toHaveDisplayValue('DEMO-');
@@ -76,7 +79,7 @@ test('switching compatible prefixes preserves leading zeros and allows explicit 
   expect(resource.get('text1')).toBe('DEMO-OLD-007');
   await user.selectOptions(series, 'TOL-');
   expect(resource.get('text1')).toBe('DEMO-TOL-007');
-  await user.click(screen.getByRole('button'));
+  await user.clear(screen.getByRole('textbox'));
   expect(resource.get('text1')).toBe('DEMO-TOL-####');
 });
 
@@ -135,13 +138,14 @@ test('manual regex entries validate against the complete field', async () => {
   expect(input).toBeValid();
 });
 
-test('a required number stays valid when populated through the auto-number action', async () => {
+test('clearing a required number restores the sequence without inserting editable hashes', async () => {
   const { user, resource } = renderField('DEMO-TOL-800', true);
   const input = screen.getByRole('textbox');
   await user.clear(input);
-  expect(input).toBeInvalid();
-  await user.click(screen.getByRole('button'));
-  expect(input).toHaveValue('####');
+  await user.tab();
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', '####');
+  expect(screen.queryByRole('button')).toBeNull();
   expect(input).toBeValid();
   expect(resource.get('text1')).toBe('DEMO-TOL-####');
 });
@@ -156,4 +160,39 @@ test('a format with an adjacent extra part remains selectable while incomplete',
   expect(resource.get('text1')).toBe('AB-012XY');
   await user.selectOptions(layout, 'AB-###');
   expect(resource.get('text1')).toBe('AB-012');
+});
+
+test('typing replaces the automatic mask and clearing manual-only inputs leaves them blank', async () => {
+  const { user, resource } = renderField();
+  const input = screen.getByRole('textbox');
+  await user.type(input, '0082');
+  expect(resource.get('text1')).toBe('DEMO-TOL-0082');
+  await user.selectOptions(screen.getAllByRole('combobox')[0], 'REF-');
+  await user.type(input, '42');
+  await user.clear(input);
+  expect(resource.get('text1')).toBe('');
+});
+
+test('clearing a sequence preserves the entered year and rejects partial numbers', async () => {
+  const { user, resource } = renderField('YR-2022/123');
+  const number = screen.getAllByRole('textbox')[1];
+  await user.clear(number);
+  expect(number).toHaveValue('');
+  expect(number).toHaveAttribute('placeholder', '###');
+  expect(resource.get('text1')).toBe('YR-2022/###');
+  await user.type(number, '4');
+  await user.tab();
+  expect(resource.get('text1')).toBe('YR-2022/4');
+  expect(screen.getAllByRole('textbox')[0]).toBeInvalid();
+});
+
+test('an empty required field on an existing record requests a number on blur', async () => {
+  const { user, resource } = renderField('', true);
+  const input = screen.getByRole('textbox');
+  expect(resource.get('text1')).toBe('');
+  await user.click(input);
+  await user.tab();
+  expect(resource.get('text1')).toBe('DEMO-TOL-####');
+  expect(input).toHaveValue('');
+  expect(input).toBeValid();
 });
