@@ -171,6 +171,11 @@ class ScopedUploadTable(NamedTuple):
 
         return self._replace(
             match_payload=batch_edit_pack["self"],
+            # Batch edits must be able to clear a field without requesting a number.
+            wbcols={
+                name: opts._replace(default=None) if opts.auto_default else opts
+                for name, opts in self.wbcols.items()
+            },
             toOne={
                 fieldname: uploadable.apply_batch_edit_pack(
                     # The batch-edit pack is very compressed, and contains only necessary data.
@@ -225,9 +230,7 @@ class ScopedUploadTable(NamedTuple):
             parseFails: list[WorkBenchParseFailure] = []
             current_id = None
         else:
-            parsedFields, parseFails = parse_many(
-                self.name, self.wbcols, row, autonumber_blanks=self.match_payload is None
-            )
+            parsedFields, parseFails = parse_many(self.name, self.wbcols, row)
 
         toOne: dict[str, BoundUploadable] = {}
         for fieldname, uploadable in self.toOne.items():

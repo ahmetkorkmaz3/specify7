@@ -33,4 +33,4 @@ class ExtendedColumnOptions(NamedTuple):
     schemaitem: Any
     picklist: Any
     dateformat: str | None
-    blank_autonumber: str | None = None
+    auto_default: bool = False
