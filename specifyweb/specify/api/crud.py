@@ -14,7 +14,7 @@ from specifyweb.backend.businessrules.exceptions import BusinessRuleException
 from specifyweb.backend.workbench.upload.auditlog import auditlog
 from specifyweb.specify import models
 from specifyweb.specify.api.api_utils import objs_to_data_, CollectionPayload
-from specifyweb.specify.utils.autonumbering import autonumber_and_save, validate_formatted_updates
+from specifyweb.specify.utils.autonumbering import autonumber_and_save, do_autonumbering, prepare_formatted_updates
 from specifyweb.specify.api.exceptions import FilterError, MissingVersionException, OrderByError, RecordSetException, StaleObjectException
 from specifyweb.specify.utils.field_change_info import FieldChangeInfo
 from specifyweb.specify.api.filter_by_col import filter_by_collection
@@ -135,14 +135,21 @@ def update_obj(collection, agent, name: str, id, version, data: dict[str, Any], 
 
     changed_fields = [change['field_name'] for change in dirty]
     check_field_permissions(collection, agent, obj, changed_fields, "update")
-    validate_formatted_updates(collection, agent.specifyuser, obj, set(changed_fields))
+    pending = prepare_formatted_updates(collection, agent.specifyuser, obj, set(changed_fields))
 
     if hasattr(obj, 'modifiedbyagent'):
         setattr(obj, 'modifiedbyagent', agent)
 
     data = _handle_special_update_priors(obj, data)
     bump_version(obj, version)
-    obj.save(force_update=True)
+    if pending:
+        do_autonumbering(collection, obj, pending, force_update=True)
+        generated = {formatter.field_name.lower() for formatter, _ in pending}
+        for change in dirty:
+            if change['field_name'] in generated:
+                change['new_value'] = getattr(obj, change['field_name'])
+    else:
+        obj.save(force_update=True)
     auditlog.update(obj, agent, parent_obj, dirty)
     deleter = make_default_deleter(collection=collection, agent=agent)
     for dep in dependents_to_delete:

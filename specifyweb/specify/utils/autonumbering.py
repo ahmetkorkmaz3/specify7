@@ -42,12 +42,16 @@ def autonumber_and_save(collection, user, obj) -> None:
             obj.save()
 
 
-def validate_formatted_updates(collection, user, obj, changed_fields: set[str]) -> None:
+def prepare_formatted_updates(
+    collection, user, obj, changed_fields: set[str]
+) -> list[tuple[UIFormatter, Sequence[str]]]:
+    pending = []
+    validate_fields = changed_fields
     is_collection_object = obj._meta.model_name == 'collectionobject'
     if is_collection_object and 'collectionobjecttype' in changed_fields:
-        changed_fields = changed_fields | {'catalognumber'}
+        validate_fields = changed_fields | {'catalognumber'}
 
-    for formatter in get_uiformatters(collection, obj, user, changed_fields):
+    for formatter in get_uiformatters(collection, obj, user, validate_fields):
         field_name = formatter.field_name.lower()
         if not formatter.alternatives and not (is_collection_object and field_name == 'catalognumber'):
             continue
@@ -56,11 +60,15 @@ def validate_formatted_updates(collection, user, obj, changed_fields: set[str]) 
             continue
         selected, parsed = formatter.parse_input(value)
         if selected.needs_autonumber(parsed):
-            raise FormatMismatch(
-                "An auto-numbering placeholder can only be used on creation.",
-                value=repr(value),
-                formatter=formatter.value(),
-            )
+            # A type change alone must never renumber a collection object.
+            if not formatter.alternatives or field_name not in changed_fields:
+                raise FormatMismatch(
+                    "Cannot auto-number this field on update.",
+                    value=repr(value),
+                    formatter=formatter.value(),
+                )
+            pending.append((selected, parsed))
+    return pending
 
 
 class AutonumberingLockDispatcher(LockDispatcher):
@@ -203,7 +211,9 @@ def highest_autonumbering_value(
     return highest
 
 
-def do_autonumbering(collection, obj, fields: list[tuple[UIFormatter, Sequence[str]]]) -> None:
+def do_autonumbering(
+    collection, obj, fields: list[tuple[UIFormatter, Sequence[str]]], *, force_update=False
+) -> None:
     logger.debug("autonumbering %s fields: %s", obj, fields)
 
     with AutonumberingLockDispatcher() as locks:
@@ -215,7 +225,7 @@ def do_autonumbering(collection, obj, fields: list[tuple[UIFormatter, Sequence[s
                 vals,
                 get_lock_dispatcher=lambda: locks)
             setattr(obj, formatter.field_name.lower(), new_field_value)
-        obj.save()
+        obj.save(force_update=force_update)
         locks.commit_highest()
 
 

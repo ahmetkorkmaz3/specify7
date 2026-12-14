@@ -177,11 +177,29 @@ class TestFieldFormats(ApiTests):
             "text1": "OLD-009",
         })
         self.assertEqual((edited.accessionnumber, edited.text1), ("OLD-007", "OLD-009"))
-        for value in ("OLD-09", "ACC-###", "OLD-###"):
+        for value in ("OLD-09", "ACC-##", "OLD-####"):
             with self.assertRaises(FormatMismatch):
                 put_resource(self.collection, self.agent, "accession", obj.id, edited.version, {
                     "text1": value,
                 })
+
+    def test_switch_formats_on_edit_allocates_only_changed_fields(self):
+        obj = Accession.objects.create(
+            division=self.division, accessionnumber="OLD-002", text1="OLD-009",
+        )
+        with patch("specifyweb.specify.api.crud.auditlog.update") as audit:
+            edited = put_resource(self.collection, self.agent, "accession", obj.id, obj.version, {
+                "text1": "ACC-###",
+            })
+        obj.refresh_from_db()
+        self.assertEqual((obj.accessionnumber, obj.text1), ("OLD-002", "ACC-021"))
+        self.assertEqual(audit.call_args.args[-1], [
+            {"field_name": "text1", "old_value": "OLD-009", "new_value": "ACC-021"},
+        ])
+        edited = put_resource(self.collection, self.agent, "accession", obj.id, edited.version, {
+            "accessionnumber": "ACC-###", "text1": "OLD-###",
+        })
+        self.assertEqual((edited.accessionnumber, edited.text1), ("ACC-501", "OLD-001"))
 
     def test_workbench_generates_a_blank_and_preserves_a_legacy_value(self):
         plan = UploadTable(
