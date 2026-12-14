@@ -44,7 +44,7 @@ def next_autonumber(request: http.HttpRequest, catalog_number_only=False):
     check_table_permissions(collection, request.specify_user_agent, model, 'read')
     check_field_permissions(collection, request.specify_user_agent, model, [field_name], 'read')
     try:
-        parts = formatter.parse(request.GET.get('placeholder', ''))
+        formatter, parts = formatter.parse_input(request.GET.get('placeholder', ''))
         value = (
             formatter.autonumber_now(collection, model, parts)
             if formatter.needs_autonumber(parts) else None
@@ -112,7 +112,7 @@ def series_autonumber_range(request: http.HttpRequest):
     formatter = get_uiformatter_by_name(request.specify_collection, request.specify_user, formatter_name)
     
     try: 
-        range_start_parsed = formatter.parse(range_start)
+        formatter, range_start_parsed = formatter.parse_input(range_start)
         assert not formatter.needs_autonumber(range_start_parsed)
         canonicalized_range_start = formatter.canonicalize(range_start_parsed)
     except:

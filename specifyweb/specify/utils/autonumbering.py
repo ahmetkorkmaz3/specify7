@@ -24,12 +24,13 @@ logger = logging.getLogger(__name__)
 def autonumber_and_save(collection, user, obj) -> None:
     uiformatters = get_uiformatters(collection, obj, user)
 
-    autonumber_fields = [(formatter, vals)
-                         for formatter in uiformatters
-                         for value in [getattr(obj, formatter.field_name.lower())]
-                         if value is not None
-                         for vals in [formatter.parse_input(value)]
-                         if vals is not None and formatter.needs_autonumber(vals)]
+    autonumber_fields = []
+    for formatter in uiformatters:
+        value = getattr(obj, formatter.field_name.lower())
+        if value is not None:
+            selected, parts = formatter.parse_input(value)
+            if selected.needs_autonumber(parts):
+                autonumber_fields.append((selected, parts))
 
     if len(autonumber_fields) > 0:
         do_autonumbering(collection, obj, autonumber_fields)
@@ -53,8 +54,8 @@ def validate_formatted_updates(collection, user, obj, changed_fields: set[str]) 
         value = getattr(obj, field_name)
         if value is None:
             continue
-        parsed = formatter.parse_input(value)
-        if parsed is not None and formatter.needs_autonumber(parsed):
+        selected, parsed = formatter.parse_input(value)
+        if selected.needs_autonumber(parsed):
             raise FormatMismatch(
                 "An auto-numbering placeholder can only be used on creation.",
                 value=repr(value),

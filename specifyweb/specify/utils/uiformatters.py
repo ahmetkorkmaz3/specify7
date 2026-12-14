@@ -6,11 +6,13 @@ Supports autonumbering mechanism
 import logging
 import re
 from datetime import date
+from functools import lru_cache
+from itertools import combinations
 from typing import NamedTuple
-from collections.abc import Callable
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from xml.etree import ElementTree
 
+import interegular
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import connection
 
@@ -85,32 +87,59 @@ class UIFormatter(NamedTuple):
     field_name: str
     fields: list["Field"]
     format_name: str
-    alternatives: tuple[re.Pattern[str], ...] = ()
+    alternatives: tuple["UIFormatter", ...] = ()
     input_template: str | None = None
 
     def parse_regexp(self) -> str:
-        regexp = ''.join('(%s)' % f.wild_or_value_regexp() for f in self.fields)
+        regexp = ''.join(
+            f'(?P<part{i}>{field.wild_or_value_regexp()})'
+            for i, field in enumerate(self.fields)
+        )
         return '^%s$' % regexp
 
-    def parse(self, value: str) -> Sequence[str]:
+    def _match(self, value: str) -> Sequence[str] | None:
         match = re.fullmatch(self.parse_regexp(), value) if isinstance(value, str) else None
         if match is None:
-            raise FormatMismatch(f"value {repr(value)} doesn't match formatter {self.value()}", value=repr(value), formatter=self.value())
-        return match.groups()
+            return None
+        return tuple(match[f'part{i}'] for i in range(len(self.fields)))
 
-    def parse_input(self, value: str) -> Sequence[str] | None:
-        """Return primary format parts, or None for a literal matching an alternative value."""
-        try:
-            return self.parse(value)
-        except FormatMismatch:
-            if isinstance(value, str) and any(pattern.fullmatch(value) for pattern in self.alternatives):
-                return None
-            raise
+    def parse(self, value: str) -> Sequence[str]:
+        parts = self._match(value)
+        if parts is None:
+            raise FormatMismatch(f"value {repr(value)} doesn't match formatter {self.value()}", value=repr(value), formatter=self.value())
+        return parts
+
+    def variants(self) -> Iterator["UIFormatter"]:
+        yield self
+        for variant in self.alternatives:
+            # A schema assignment can reuse the definition on another field.
+            yield variant._replace(model_name=self.model_name, field_name=self.field_name)
+
+    def parse_input(self, value: str) -> tuple["UIFormatter", Sequence[str]]:
+        if not self.alternatives:
+            return self, self.parse(value)
+        match = None
+        for variant in self.variants():
+            parts = variant._match(value)
+            if parts is None:
+                continue
+            if match is not None:
+                raise FormatMismatch("Ambiguous format", value=repr(value), formatter=self.format_name)
+            match = (variant, parts)
+        if match is None:
+            raise FormatMismatch("No matching format", value=repr(value), formatter=self.format_name)
+        return match
 
     def value(self) -> str:
-        return ''.join(f.value for f in self.fields)
+        return ''.join(f.value or '' for f in self.fields)
 
     def autonumber_placeholder(self) -> str | None:
+        for variant in self.variants():
+            if any(field.can_autonumber() for field in variant.fields):
+                return variant._placeholder()
+        return None
+
+    def _placeholder(self) -> str | None:
         value = self.input_template if self.input_template is not None else self.value()
         try:
             parsed = self.parse(value)
@@ -197,19 +226,17 @@ class UIFormatter(NamedTuple):
     def apply_scope(self, collection, autonumbering_lock_dispatcher = None) -> ScopedFormatter:
         from specifyweb.specify.utils.autonumbering import highest_autonumbering_value
         def parser(table: Table, value: str) -> str:
-            parsed = self.parse_input(value)
-            if parsed is None:
-                return value
-            if self.needs_autonumber(parsed):
+            selected, parsed = self.parse_input(value)
+            if selected.needs_autonumber(parsed):
                 canonicalized = highest_autonumbering_value(
                     collection,
                     getattr(models, table.django_name),
-                    self,
+                    selected,
                     parsed,
                     get_lock_dispatcher=autonumbering_lock_dispatcher
                 )
             else:
-                canonicalized = self.canonicalize(parsed)
+                canonicalized = selected.canonicalize(parsed)
             return canonicalized
         return parser
 
@@ -312,57 +339,78 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
     )
     if node is None:
         return None
-    alternatives = read_alternatives(node)
-    external = node.find('external')
-    if external is not None and external.text is not None:
-        name = external.text.split('.')[-1]
-        if name == 'CatalogNumberUIFieldFormatter':
-            return UIFormatter(
-                'CollectionObject',
-                'CatalogNumber',
-                [CNNField()],
-                formatter_name,
-                alternatives,
-            )
-        else:
-            return None
-    else:
-        field_nodes = node.findall('field')
-        fields = list(map(new_field, field_nodes))
-        input_template = None
-        if alternatives:
-            template_parts = []
-            for field, field_node in zip(fields, field_nodes):
-                if isinstance(field, YearField) and field.value == 'YEAR':
-                    template_parts.append(str(date.today().year))
-                elif isinstance(field, RegexField):
-                    template_parts.append(field_node.get('pattern') or field.value or '')
-                else:
-                    template_parts.append(field.value or '')
-            input_template = ''.join(template_parts)
-        return UIFormatter(
-            model_name = node.attrib['class'].split('.')[-1],
-            field_name = node.attrib.get('fieldname') or node.attrib['fieldName'],
-            fields = fields,
-            format_name = formatter_name,
-            alternatives = alternatives,
-            input_template = input_template,
-        )
+    formatter = read_formatter(node)
+    if formatter is not None and formatter.alternatives:
+        validate_formats(formatter)
+    return formatter
 
-def read_alternatives(format_node: ElementTree.Element) -> tuple[re.Pattern[str], ...]:
-    patterns = []
-    for alternative in format_node.findall('alternative'):
-        fields = list(map(new_field, alternative.findall('field')))
-        if not fields:
-            continue
-        # Only the main format accepts placeholders. Noncapturing groups keep
-        # regex alternation inside its part without shifting backreferences.
-        pattern = ''.join(f'(?:{field.value_regexp()})' for field in fields)
-        try:
-            patterns.append(re.compile(pattern))
-        except re.error:
-            logger.warning("Invalid alternative in formatter %r", format_node.get('name'))
-    return tuple(patterns)
+
+def read_formatter(node: ElementTree.Element) -> UIFormatter | None:
+    name = node.attrib['name']
+    external = node.findtext('external')
+    if external:
+        if external.split('.')[-1] != 'CatalogNumberUIFieldFormatter':
+            return None
+        primary = UIFormatter('CollectionObject', 'CatalogNumber', [CNNField()], name)
+    else:
+        primary = UIFormatter(
+            node.attrib['class'].split('.')[-1],
+            node.attrib.get('fieldname') or node.attrib['fieldName'],
+            list(map(new_field, node.findall('field'))), name,
+        )
+    if node.find('alternative') is None:
+        return primary
+
+    def variant(element, fields):
+        template = ''.join(
+            str(date.today().year) if isinstance(field, YearField) and field.value == 'YEAR'
+            else (part.get('pattern') or field.value or '') if isinstance(field, RegexField)
+            else field.value or ''
+            for field, part in zip(fields, element.findall('field'))
+        )
+        return primary._replace(fields=fields, input_template=template)
+
+    alternatives = tuple(
+        variant(child, list(map(new_field, child.findall('field'))))
+        for child in node.findall('alternative') if child.find('field') is not None
+    )
+    base = primary if external else variant(node, primary.fields)
+    return base._replace(alternatives=alternatives)
+
+
+@lru_cache(maxsize=256)
+def format_conflict(patterns: tuple[str, ...]) -> tuple[int, int] | None:
+    """Check full languages, including wildcard inputs, once per definition."""
+    machines = []
+    for pattern in patterns:
+        parsed = interegular.parse_pattern(pattern)
+        # Avoid expanding oversized counted repetitions into a state per digit.
+        if any(bound is not None and bound > 2048 for bound in parsed.lengths):
+            raise ValueError("Format too large to check")
+        machines.append(parsed.to_fsm())
+    for left, right in combinations(range(len(patterns)), 2):
+        if not machines[left].isdisjoint(machines[right]):
+            return left + 1, right + 1
+    return None
+
+
+def validate_formats(formatter: UIFormatter) -> None:
+    patterns = tuple(
+        ''.join(f'(?:{field.wild_or_value_regexp()})' for field in variant.fields)
+        for variant in formatter.variants()
+    )
+    try:
+        for variant in formatter.variants():
+            re.compile(variant.parse_regexp())
+        conflict = format_conflict(patterns)
+    except (interegular.Unsupported, interegular.InvalidSyntax, ValueError, RecursionError, re.error, OverflowError) as exc:
+        raise FormatMismatch("Cannot check formats for overlap", value=formatter.format_name,
+                             formatter=formatter.format_name) from exc
+    if conflict:
+        left, right = conflict
+        raise FormatMismatch(f"Formats {left} and {right} overlap", value=formatter.format_name,
+                             formatter=formatter.format_name)
+
 
 def new_field(node) -> Field:
     Field = {
@@ -379,7 +427,7 @@ def new_field(node) -> Field:
         size = int(node.attrib['size']) if 'size' in node.attrib else None,
         value = node.attrib.get('value', None),
         inc = node.attrib.get('inc', 'false') == 'true',
-        by_year = node.attrib.get('byyear', 'false') == 'true')
+        by_year = node.attrib.get('byyear', node.attrib.get('byYear')) == 'true')
 
 def get_uiformatters(collection, obj, user, field_names: set[str] | None = None) -> list[UIFormatter]:
     tablename = obj.__class__.__name__

@@ -8,7 +8,10 @@ from specifyweb.backend.workbench.upload.upload_result import ParseFailures, Upl
 from specifyweb.backend.workbench.upload.upload_table import UploadTable
 from specifyweb.specify.api.crud import post_resource, put_resource
 from specifyweb.specify.api.serializers import uri_for_model
-from specifyweb.specify.models import Accession, Collectionobject, Splocalecontainer, Splocalecontaineritem
+from specifyweb.specify.models import (
+    Accession, Collectionobject, Spappresource, Spappresourcedata,
+    Spappresourcedir, Splocalecontainer, Splocalecontaineritem,
+)
 from specifyweb.specify.tests.test_api import ApiTests
 from specifyweb.specify.utils.uiformatters import FormatMismatch, get_catalognumber_format
 
@@ -25,8 +28,6 @@ class TestCatalogNumberFormats(ApiTests):
                     <field type="numeric" size="9" inc="true"/>
                     <alternative><field type="regex" value="^MNHN-AC-1893-[0-9]{4}$"/></alternative>
                     <alternative><field type="regex" value="^MNHN-IC-[0-9]{1,8}$"/></alternative>
-                    <alternative><field type="regex" value="^MNHN-IC-.+$"/></alternative>
-                    <alternative><field type="regex" value="["/></alternative>
                   </format>
                 </formats>
             """, "text/xml", None),
@@ -107,12 +108,12 @@ class TestCatalogNumberFormats(ApiTests):
         self.assertIsInstance(results[2].record_result, ParseFailures)
         self.assertEqual(numbers, ["MNHN-IC-000000001", "MNHN-IC-99999999", "MNHN-IC-000000002"])
 
-    def test_invalid_alternative_is_skipped_and_primary_format_takes_precedence(self):
+    def test_only_full_matches_are_accepted(self):
         formatter = get_catalognumber_format(self.collection, None, self.specifyuser)
         self.assertIsNotNone(formatter)
-        self.assertEqual(len(formatter.alternatives), 3)
-        self.assertIsNone(formatter.parse_input("MNHN-IC-99999999"))
-        self.assertEqual(formatter.parse_input("MNHN-IC-000123458"), ("MNHN-IC-", "000123458"))
+        self.assertEqual(len(formatter.alternatives), 2)
+        self.assertEqual(formatter.parse_input("MNHN-IC-99999999")[1], ("MNHN-IC-99999999",))
+        self.assertEqual(formatter.parse_input("MNHN-IC-000123458")[1], ("MNHN-IC-", "000123458"))
         with self.assertRaises(FormatMismatch):
             formatter.parse_input("MNHN-AC-1893-0412\n")
 
@@ -145,7 +146,7 @@ class TestFieldFormats(ApiTests):
                     <field type="numeric" size="3" inc="true"/>
                     <alternative>
                       <field type="constant" size="4" value="OLD-"/>
-                      <field type="numeric" size="3"/>
+                      <field type="numeric" size="3" inc="true"/>
                     </alternative>
                   </format>
                 </formats>
@@ -176,7 +177,7 @@ class TestFieldFormats(ApiTests):
             "text1": "OLD-009",
         })
         self.assertEqual((edited.accessionnumber, edited.text1), ("OLD-007", "OLD-009"))
-        for value in ("OLD-09", "ACC-###"):
+        for value in ("OLD-09", "ACC-###", "OLD-###"):
             with self.assertRaises(FormatMismatch):
                 put_resource(self.collection, self.agent, "accession", obj.id, edited.version, {
                     "text1": value,
@@ -192,3 +193,66 @@ class TestFieldFormats(ApiTests):
         self.assertIsInstance(results[0].record_result, Uploaded)
         obj = Accession.objects.get(id=results[0].record_result.get_id())
         self.assertEqual((obj.accessionnumber, obj.text1), ("ACC-501", "OLD-007"))
+
+    def test_preview_and_save_second_sequence_on_reused_field(self):
+        Accession.objects.create(division=self.division, accessionnumber="OLD-008", text1="OLD-050")
+        self.client.force_login(self.specifyuser)
+        response = self.client.get("/series/next_autonumber/", {
+            "formatter": "AccDemo", "placeholder": "OLD-###",
+        })
+        self.assertEqual(response.json(), {"value": "OLD-009"})
+        obj = post_resource(self.collection, self.agent, "accession", {
+            "division": uri_for_model("division", self.division.id),
+            "accessionnumber": "OLD-###", "text1": "OLD-###",
+        })
+        self.assertEqual((obj.accessionnumber, obj.text1), ("OLD-009", "OLD-051"))
+
+    def test_interleaved_workbench_sequences(self):
+        plan = UploadTable(
+            name="Accession", wbcols={"accessionnumber": parse_column_options("Code")},
+            static={}, toOne={}, toMany={},
+        )
+        rows = [{"Code": code} for code in ("OLD-###", "", "OLD-###", "ACC-###")]
+        results = do_upload(self.collection, rows, plan, self.agent.id)
+        numbers = [Accession.objects.get(id=result.record_result.get_id()).accessionnumber
+                   for result in results]
+        self.assertEqual(numbers, ["OLD-001", "ACC-501", "OLD-002", "ACC-502"])
+
+    def test_reject_overlapping_definitions_before_allocation(self):
+        for other in (
+            '<field type="numeric" inc="true" size="3"/>',
+            '<field type="constant" value="1"/><field type="numeric" inc="true" size="2"/>',
+            '<field type="regex" value="[0-9]{2,4}"/>',
+            '<field type="constant" value="###"/>',
+        ):
+            xml = f"""<formats><format name="test" class="CollectionObject" fieldName="catalogNumber">
+                <field type="numeric" size="3" inc="true"/>
+                <alternative>{other}</alternative></format></formats>"""
+            with self.subTest(other=other), patch(
+                "specifyweb.specify.utils.uiformatters.get_app_resource", return_value=(xml, None, None)
+            ), self.assertRaisesRegex(FormatMismatch, "overlap"):
+                get_catalognumber_format(self.collection, "test", self.specifyuser)
+
+    def test_resource_save_rejects_overlapping_alternatives(self):
+        directory = Spappresourcedir.objects.create(collection=self.collection, ispersonal=False)
+        resource = Spappresource.objects.create(
+            spappresourcedir=directory, specifyuser=self.specifyuser,
+            level=0, name="UIFormatters", mimetype="text/xml",
+        )
+        xml = b"""<formats><format name="test" class="Accession" fieldName="accessionNumber">
+            <field type="constant" value="OLD"/>
+            <alternative><field type="numeric" size="3" inc="true"/></alternative>
+            <alternative><field type="regex" value="^[0-9]{1,4}$"/></alternative>
+        </format></formats>"""
+        with self.assertRaisesRegex(FormatMismatch, "Formats 2 and 3 overlap"):
+            Spappresourcedata.objects.create(spappresource=resource, data=xml)
+
+    def test_first_automatic_format_after_manual_format_is_default(self):
+        xml = """<formats><format name="test" class="CollectionObject" fieldName="catalogNumber">
+            <field type="constant" value="OLD"/>
+            <alternative><field type="numeric" size="3" inc="true"/></alternative>
+            <alternative><field type="numeric" size="5" inc="true"/></alternative>
+        </format></formats>"""
+        with patch("specifyweb.specify.utils.uiformatters.get_app_resource", return_value=(xml, None, None)):
+            formatter = get_catalognumber_format(self.collection, "test", self.specifyuser)
+        self.assertEqual(formatter.autonumber_placeholder(), "###")
