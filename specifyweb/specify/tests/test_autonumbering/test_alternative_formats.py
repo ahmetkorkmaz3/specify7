@@ -41,6 +41,21 @@ class TestCatalogNumberFormats(ApiTests):
             "catalognumber": value,
         })
 
+    def test_padded_create_update_and_workbench(self):
+        from .test_catalog_formats import definitions, PREFIXED, NUMERIC
+        with patch('specifyweb.specify.utils.uiformatters.get_app_resource',
+                   return_value=definitions(NUMERIC, PREFIXED)):
+            obj = self.create_object('HERP-10')
+            self.assertEqual(obj.catalognumber, 'HERP-000000010')
+            edited = put_resource(self.collection, self.agent, 'collectionobject', obj.id, obj.version, {
+                'catalognumber': 'HERP-11',
+            })
+            self.assertEqual(edited.catalognumber, 'HERP-000000011')
+            options = extend_columnoptions(parse_column_options("Catalog Number"), self.collection,
+                                           "CollectionObject", "catalognumber")
+            result = parse_value("CollectionObject", "catalognumber", "HERP-12", options)
+            self.assertEqual(result.upload, {"catalognumber": "HERP-000000012"})
+
     def test_legacy_numbers_do_not_advance_the_primary_sequence(self):
         Collectionobject.objects.create(
             collection=self.collection,
@@ -177,7 +192,7 @@ class TestFieldFormats(ApiTests):
             "text1": "OLD-009",
         })
         self.assertEqual((edited.accessionnumber, edited.text1), ("OLD-007", "OLD-009"))
-        for value in ("OLD-09", "ACC-##", "OLD-####"):
+        for value in ("OLD-0009", "ACC-##", "OLD-####"):
             with self.assertRaises(FormatMismatch):
                 put_resource(self.collection, self.agent, "accession", obj.id, edited.version, {
                     "text1": value,

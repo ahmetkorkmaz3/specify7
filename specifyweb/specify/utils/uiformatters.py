@@ -116,8 +116,6 @@ class UIFormatter(NamedTuple):
             yield variant._replace(model_name=self.model_name, field_name=self.field_name)
 
     def parse_input(self, value: str) -> tuple["UIFormatter", Sequence[str]]:
-        if not self.alternatives:
-            return self, self.parse(value)
         match = None
         for variant in self.variants():
             parts = variant._match(value)
@@ -126,9 +124,38 @@ class UIFormatter(NamedTuple):
             if match is not None:
                 raise FormatMismatch("Ambiguous format", value=repr(value), formatter=self.format_name)
             match = (variant, parts)
+        if match is not None:
+            return match
+
+        # Prefer any exact alternative to expanding abbreviated numeric parts.
+        for variant in self.variants():
+            parts = variant._padded_match(value)
+            if parts is not None:
+                return variant, parts
+        if not self.alternatives:
+            return self, self.parse(value)
+        raise FormatMismatch("No matching format", value=repr(value), formatter=self.format_name)
+
+    def _padded_match(self, value: str) -> Sequence[str] | None:
+        if not isinstance(value, str) or not any(isinstance(f, NumericField) for f in self.fields):
+            return None
+        # Do not guess where to split adjacent variable-width digits.
+        patterns = []
+        for i, field in enumerate(self.fields):
+            pattern = field.wild_or_value_regexp()
+            if isinstance(field, NumericField):
+                neighbors = self.fields[max(0, i - 1):i] + self.fields[i + 1:i + 2]
+                if all(isinstance(n, (ConstantField, SeparatorField, AlphaField, YearField)) for n in neighbors):
+                    pattern = f'{pattern}|[0-9]{{1,{field.size}}}'
+            patterns.append(f'(?P<part{i}>{pattern})')
+        match = re.fullmatch(''.join(patterns), value)
         if match is None:
-            raise FormatMismatch("No matching format", value=repr(value), formatter=self.format_name)
-        return match
+            return None
+        normalized = ''.join(
+            part.zfill(field.size) if isinstance(field, NumericField) else part
+            for field, part in zip(self.fields, (match[f'part{i}'] for i in range(len(self.fields))))
+        )
+        return self._match(normalized)
 
     def value(self) -> str:
         return ''.join(f.value or '' for f in self.fields)

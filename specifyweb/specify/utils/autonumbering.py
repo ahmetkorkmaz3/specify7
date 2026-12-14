@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from django.db.models import Value, Case, When
 
-from .uiformatters import UIFormatter, get_uiformatters
+from .uiformatters import FormatMismatch, UIFormatter, get_uiformatters
 from ..models_utils.lock_tables import LockDispatcher
 import logging
 from typing import MutableMapping, Callable
@@ -31,6 +31,8 @@ def autonumber_and_save(collection, user, obj) -> None:
             selected, parts = formatter.parse_input(value)
             if selected.needs_autonumber(parts):
                 autonumber_fields.append((selected, parts))
+            elif value != '':
+                setattr(obj, formatter.field_name.lower(), selected.canonicalize(parts))
 
     if len(autonumber_fields) > 0:
         do_autonumbering(collection, obj, autonumber_fields)
@@ -44,21 +46,34 @@ def autonumber_and_save(collection, user, obj) -> None:
 
 def prepare_formatted_updates(
     collection, user, obj, changed_fields: set[str]
-) -> list[tuple[UIFormatter, Sequence[str]]]:
+) -> tuple[list[tuple[UIFormatter, Sequence[str]]], set[str]]:
     pending = []
+    normalized = set()
     # Preserve existing identifiers on type changes. Only a deliberate edit
     # to a multi-format field opts into validation and sequence allocation.
     for formatter in get_uiformatters(collection, obj, user, changed_fields):
         field_name = formatter.field_name.lower()
-        if not formatter.alternatives or field_name not in changed_fields:
+        if field_name not in changed_fields:
             continue
         value = getattr(obj, field_name)
         if value is None:
             continue
-        selected, parsed = formatter.parse_input(value)
+        try:
+            selected, parsed = formatter.parse_input(value)
+        except FormatMismatch:
+            if formatter.alternatives:
+                raise
+            continue
         if selected.needs_autonumber(parsed):
-            pending.append((selected, parsed))
-    return pending
+            if formatter.alternatives:
+                pending.append((selected, parsed))
+                normalized.add(field_name)
+        elif value != '':
+            canonical = selected.canonicalize(parsed)
+            if canonical != value:
+                setattr(obj, field_name, canonical)
+                normalized.add(field_name)
+    return pending, normalized
 
 
 class AutonumberingLockDispatcher(LockDispatcher):

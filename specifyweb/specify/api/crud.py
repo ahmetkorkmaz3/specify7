@@ -135,7 +135,7 @@ def update_obj(collection, agent, name: str, id, version, data: dict[str, Any], 
 
     changed_fields = [change['field_name'] for change in dirty]
     check_field_permissions(collection, agent, obj, changed_fields, "update")
-    pending = prepare_formatted_updates(collection, agent.specifyuser, obj, set(changed_fields))
+    pending, normalized = prepare_formatted_updates(collection, agent.specifyuser, obj, set(changed_fields))
 
     if hasattr(obj, 'modifiedbyagent'):
         setattr(obj, 'modifiedbyagent', agent)
@@ -144,12 +144,12 @@ def update_obj(collection, agent, name: str, id, version, data: dict[str, Any], 
     bump_version(obj, version)
     if pending:
         do_autonumbering(collection, obj, pending, force_update=True)
-        generated = {formatter.field_name.lower() for formatter, _ in pending}
-        for change in dirty:
-            if change['field_name'] in generated:
-                change['new_value'] = getattr(obj, change['field_name'])
     else:
         obj.save(force_update=True)
+    # Record normalized identifiers as well as generated sequence numbers.
+    for change in dirty:
+        if change['field_name'] in normalized:
+            change['new_value'] = getattr(obj, change['field_name'])
     auditlog.update(obj, agent, parent_obj, dirty)
     deleter = make_default_deleter(collection=collection, agent=agent)
     for dep in dependents_to_delete:
