@@ -10,7 +10,7 @@ import { fieldFormattersSpec } from '../spec';
 
 requireContext();
 
-test('only one format generates numbers and other formats remain editable', () => {
+test('multiple formats generate numbers in definition order', () => {
   const xml = new DOMParser().parseFromString(
     `<formats>
       <format name="Test" system="false" class="Accession" fieldName="accessionNumber">
@@ -32,14 +32,19 @@ test('only one format generates numbers and other formats remain editable', () =
   }
   render(<Editor />);
   const [first, second] = screen.getAllByRole('checkbox');
-  expect(second).toBeDisabled();
-  fireEvent.click(first);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(first).toBeChecked();
   expect(second).toBeEnabled();
   fireEvent.click(second);
   const formatter = resolveFieldFormatter(current, 0)!;
-  expect(formatter.defaultValue).toBe('#####');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(formatter.defaultValue).toBe('###');
+  expect(formatter.sequencePlaceholders).toEqual(['###', '#####']);
+  expect(formatter.format('#####')).toBe('#####');
+  fireEvent.click(first);
+  expect(resolveFieldFormatter(current, 0)?.defaultValue).toBe('#####');
   expect(formatter.format('123')).toBe('123');
-  expect(formatter.format('###')).toBeUndefined();
+  expect(resolveFieldFormatter(current, 0)?.format('###')).toBeUndefined();
   fireEvent.click(
     screen.getByRole('button', { name: resourcesText.addFormat() })
   );
@@ -48,4 +53,38 @@ test('only one format generates numbers and other formats remain editable', () =
     screen.getAllByRole('button', { name: resourcesText.removeFormat() })[2]
   );
   expect(current.alternatives).toHaveLength(1);
+});
+
+test('overlap prevents form submission even when placeholders differ', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats>
+      <format name="Test" system="false" class="Accession" fieldName="accessionNumber">
+        <field type="numeric" size="3" inc="true"/>
+        <alternative><field type="constant" value="1" size="1"/><field type="numeric" size="2" inc="true"/></alternative>
+      </format>
+    </formats>`,
+    'text/xml'
+  );
+  const [formatter] = xmlToSpec(
+    xml.documentElement,
+    fieldFormattersSpec()
+  ).fieldFormatters;
+  const { rerender } = render(
+    <form aria-label="Editor">
+      <FieldFormatterParts fieldFormatter={[formatter, jest.fn()]} />
+    </form>
+  );
+  expect(screen.getByRole('form')).toBeInvalid();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    resourcesText.overlappingFormats({ first: 1, second: 2 })
+  );
+  rerender(
+    <form aria-label="Editor">
+      <FieldFormatterParts
+        fieldFormatter={[{ ...formatter, alternatives: [] }, jest.fn()]}
+      />
+    </form>
+  );
+  expect(screen.getByRole('form')).toBeValid();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

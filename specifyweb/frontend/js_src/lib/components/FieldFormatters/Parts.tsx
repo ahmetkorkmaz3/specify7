@@ -8,6 +8,7 @@ import { resourcesText } from '../../localization/resources';
 import type { GetSet } from '../../utils/types';
 import { localized } from '../../utils/types';
 import { removeItem, replaceItem } from '../../utils/utils';
+import { ErrorMessage } from '../Atoms';
 import { Button } from '../Atoms/Button';
 import { className } from '../Atoms/className';
 import { Input, Label, Select } from '../Atoms/Form';
@@ -15,6 +16,7 @@ import { icons } from '../Atoms/Icons';
 import { ReadOnlyContext } from '../Core/Contexts';
 import type { SpecifyTable } from '../DataModel/specifyTable';
 import { fieldFormatterLocalization } from '.';
+import { formatConflict } from './overlap';
 import type { FieldFormatter, FieldFormatterPart } from './spec';
 import {
   fieldFormatterTypesWithForcedSize,
@@ -39,19 +41,16 @@ export function FieldFormatterParts({
 
   const { parts, alternatives, external, table } = fieldFormatter;
   const formats: FieldFormatter['alternatives'] = [{ parts }, ...alternatives];
-  const automatic = (format: (typeof formats)[number]): boolean =>
-    format.parts.some((part) => part.autoIncrement || part.byYear);
-  const update = (next: typeof formats): void => {
-    // The format that generates numbers occupies the original XML field list.
-    const index = next.findIndex(automatic);
-    const ordered =
-      index > 0 ? [next[index], ...removeItem(next, index)] : next;
+  const conflict = React.useMemo(
+    () => formatConflict(fieldFormatter),
+    [fieldFormatter]
+  );
+  const update = (next: typeof formats): void =>
     setFieldFormatter({
       ...fieldFormatter,
-      parts: ordered[0].parts,
-      alternatives: ordered.slice(1),
+      parts: next[0].parts,
+      alternatives: next.slice(1),
     });
-  };
   return (
     <div className="flex w-[46rem] max-w-full min-w-0 flex-col gap-3">
       {formats.map((format, index) => (
@@ -69,10 +68,7 @@ export function FieldFormatterParts({
                   ? () => update(removeItem(formats, index))
                   : undefined
               }
-              allowAutoNumber={
-                external === undefined &&
-                (index === 0 || !automatic(formats[0]))
-              }
+              conflict={index === conflict?.index ? conflict.message : ''}
               value={[
                 format.parts,
                 (parts) =>
@@ -107,12 +103,12 @@ function FormatParts({
   value: [parts, setParts],
   onRemove: handleRemove,
   table,
-  allowAutoNumber,
+  conflict,
 }: {
   readonly value: GetSet<FieldFormatter['parts']>;
   readonly onRemove: (() => void) | undefined;
   readonly table: SpecifyTable | undefined;
-  readonly allowAutoNumber: boolean;
+  readonly conflict: string;
 }): JSX.Element {
   const isReadOnly = React.useContext(ReadOnlyContext);
   return (
@@ -137,13 +133,14 @@ function FormatParts({
                   (part): void => setParts(replaceItem(parts, index, part)),
                 ]}
                 table={table}
-                allowAutoNumber={allowAutoNumber}
+                conflict={index === 0 ? conflict : ''}
                 onRemove={(): void => setParts(removeItem(parts, index))}
               />
             ))}
           </tbody>
         </table>
       )}
+      {conflict !== '' && <ErrorMessage>{conflict}</ErrorMessage>}
       {isReadOnly ? undefined : (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Button.Small onClick={(): void => setParts([...parts, emptyPart])}>
@@ -165,12 +162,12 @@ function FormatParts({
 
 function Part({
   part: [part, handleChange],
-  allowAutoNumber,
+  conflict,
   onRemove: handleRemove,
   table,
 }: {
   readonly part: GetSet<FieldFormatterPart>;
-  readonly allowAutoNumber: boolean;
+  readonly conflict: string;
   readonly onRemove: () => void;
   readonly table: SpecifyTable | undefined;
 }): JSX.Element {
@@ -186,6 +183,7 @@ function Part({
         <Select
           aria-label={resourcesText.type()}
           disabled={isReadOnly}
+          forwardRef={(select) => select?.setCustomValidity(conflict)}
           value={part.type ?? 'constant'}
           onValueChange={(newType): void =>
             handleChange(
@@ -263,10 +261,7 @@ function Part({
           <Label.Inline>
             <Input.Checkbox
               checked={part.autoIncrement}
-              disabled={
-                !allowAutoNumber ||
-                table?.getScopingRelationship() === undefined
-              }
+              disabled={table?.getScopingRelationship() === undefined}
               isReadOnly={isReadOnly}
               onValueChange={(autoIncrement): void =>
                 handleChange({
@@ -281,7 +276,6 @@ function Part({
           <Label.Inline>
             <Input.Checkbox
               checked={part.byYear}
-              disabled={!allowAutoNumber}
               isReadOnly={isReadOnly}
               onValueChange={(byYear): void =>
                 handleChange({

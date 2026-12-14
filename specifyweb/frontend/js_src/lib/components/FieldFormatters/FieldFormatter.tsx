@@ -124,26 +124,23 @@ function FieldFormatterPreview({
       ),
     [fieldFormatter, resolvedFormatter]
   );
-  const autonumberPlaceholder =
-    fieldFormatter.field !== undefined &&
-    resolvedFormatter?.canAutonumber() === true
-      ? resolvedFormatter.defaultValue
-      : undefined;
   return typeof fieldFormatter.table === 'object' &&
     hasTablePermission(fieldFormatter.table.name, 'read') ? (
     <>
-      {autonumberPlaceholder !== undefined && (
-        <NextValuePreview
-          key={JSON.stringify([
-            fieldFormatter.name,
-            fieldFormatter.field?.name,
-            autonumberPlaceholder,
-            fieldFormatter.parts,
-          ])}
-          formatterName={fieldFormatter.name}
-          placeholder={autonumberPlaceholder}
-        />
-      )}
+      {fieldFormatter.field !== undefined &&
+        resolvedFormatter?.sequencePlaceholders.map((placeholder, index) => (
+          <NextValuePreview
+            key={JSON.stringify([
+              fieldFormatter.name,
+              fieldFormatter.field?.name,
+              placeholder,
+              index,
+            ])}
+            formatterName={fieldFormatter.name}
+            placeholder={placeholder}
+            showPlaceholder={resolvedFormatter.sequencePlaceholders.length > 1}
+          />
+        ))}
       <FieldFormatterPreviewField
         field={fieldFormatter.field}
         resolvedFormatter={resolvedFormatter}
@@ -158,9 +155,11 @@ function FieldFormatterPreview({
 
 function NextValuePreview({
   formatterName,
+  showPlaceholder,
   placeholder,
 }: {
   readonly formatterName: string;
+  readonly showPlaceholder: boolean;
   readonly placeholder: string;
 }): JSX.Element {
   const [value, setValue] = React.useState<string | null>();
@@ -189,7 +188,8 @@ function NextValuePreview({
             .catch(() => setValue(null));
         }}
       >
-        {resourcesText.previewNextValue()}
+        {resourcesText.previewNextValue()}{' '}
+        {showPlaceholder && <code>{placeholder}</code>}
       </Button.Small>
       <span aria-live="polite">
         {isLoading ? (

@@ -1361,6 +1361,16 @@ export const resourcesText = createDictionary({
     'en-us': 'Enter a value in one of the accepted formats.',
     'fr-fr': 'Saisissez une valeur dans un des formats acceptés.',
   },
+  overlappingFormats: {
+    'en-us': 'Formats {first:number} and {second:number} overlap.',
+    'fr-fr': 'Les formats {first:number} et {second:number} se chevauchent.',
+  },
+  unverifiableFormats: {
+    'en-us':
+      'Simplify the expressions so Specify can check for overlapping formats.',
+    'fr-fr':
+      'Simplifiez les expressions pour vérifier le chevauchement des formats.',
+  },
   formatOptions: {
     'en-us': 'Options',
     'fr-fr': 'Options',
