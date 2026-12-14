@@ -143,7 +143,7 @@ class SimpleSearchResultsTests(SQLAlchemySetup):
 
     def test_numeric_search_respects_prefixes_and_string_type_overrides(self):
         from unittest.mock import patch
-        from specifyweb.specify.tests.test_autonumbering.test_catalog_formats import definitions, NUMERIC, PREFIXED
+        from specifyweb.specify.tests.test_autonumbering.test_alternative_formats import definitions, NUMERIC, PREFIXED
         self.collection.catalognumformatname = 'test'
         self._update(self.collectionobjecttype, dict(catalognumberformatname='CatalogNumberString'))
         prefixed = models.Collectionobject.objects.create(collection=self.collection, catalognumber='HERP-000000010')

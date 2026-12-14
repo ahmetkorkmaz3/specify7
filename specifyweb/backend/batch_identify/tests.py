@@ -182,7 +182,7 @@ class TestBatchIdentify(ApiTests):
 
     def test_batch_preserves_prefixes_and_literal_range_like_numbers(self):
         from unittest.mock import patch
-        from specifyweb.specify.tests.test_autonumbering.test_catalog_formats import definitions, NUMERIC, PREFIXED
+        from specifyweb.specify.tests.test_autonumbering.test_alternative_formats import definitions, NUMERIC, PREFIXED
         def create(number):
             return Collectionobject.objects.create(collection=self.collection, catalognumber=number,
                                                    collectionobjecttype=self.collectionobjecttype)
