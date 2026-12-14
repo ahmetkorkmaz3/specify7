@@ -69,6 +69,7 @@ export type Parser = Partial<{
   readonly step: number | 'any';
   readonly placeholder: string;
   readonly pattern: RegExp;
+  readonly sequences: RA<string>;
   // Browsers use this as an error message when value does not match the pattern
   readonly title: string;
   /*
@@ -415,6 +416,11 @@ export function fieldFormatterToParser(
       ? undefined
       : (value: unknown): string => formatter.canonicalize(value as RA<string>),
     value: canAutoNumber ? formatter.defaultValue : undefined,
+    ...(hasAlternatives &&
+    canAutoNumber &&
+    formatter.sequencePlaceholders.length > 1
+      ? { sequences: formatter.sequencePlaceholders }
+      : {}),
   };
 }
 

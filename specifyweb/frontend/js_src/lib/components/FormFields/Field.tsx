@@ -1,12 +1,13 @@
 import React from 'react';
 
 import { useResourceValue } from '../../hooks/useResourceValue';
+import { formsText } from '../../localization/forms';
 import { commonText } from '../../localization/common';
 import { ajax } from '../../utils/ajax';
 import type { Parser } from '../../utils/parser/definitions';
 import { getValidationAttributes } from '../../utils/parser/definitions';
 import { keysToLowerCase } from '../../utils/utils';
-import { Input } from '../Atoms/Form';
+import { Input, Select } from '../Atoms/Form';
 import { ReadOnlyContext, SearchDialogContext } from '../Core/Contexts';
 import type { AnySchema } from '../DataModel/helperTypes';
 import type { SpecifyResource } from '../DataModel/legacyTypes';
@@ -217,7 +218,7 @@ function Field({
   const { placeholder: parserPlaceholder, ...restValidationAttributes } =
     validationAttributes;
 
-  return (
+  const input = (
     <Input.Generic
       forwardRef={validationRef}
       key={parser.title}
@@ -249,6 +250,34 @@ function Field({
         updateValue(input.value, event.type === 'paste');
       }}
     />
+  );
+  if (
+    !isNew ||
+    isReadOnly ||
+    isInSearchDialog ||
+    parser.sequences === undefined
+  )
+    return input;
+  const current = value?.toString() ?? '';
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      {input}
+      <Select
+        aria-label={formsText.autoNumbering()}
+        className="!w-auto max-w-[45%]"
+        value={parser.sequences.includes(current) ? current : ''}
+        onValueChange={(next) => updateValue(next)}
+      >
+        <option disabled value="">
+          {formsText.autoNumbering()}
+        </option>
+        {parser.sequences.map((sequence) => (
+          <option key={sequence} value={sequence}>
+            {sequence}
+          </option>
+        ))}
+      </Select>
+    </div>
   );
 }
 

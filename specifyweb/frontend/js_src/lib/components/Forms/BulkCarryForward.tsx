@@ -95,13 +95,21 @@ function useBulkCarryForwardRange<SCHEMA extends AnySchema>(
     typeof formatter === 'object'
       ? async (): Promise<RA<SpecifyResource<SCHEMA>> | undefined> => {
           const carryForwardRangeStart = resource.get(field.name);
-          const start = formatter.parse(carryForwardRangeStart ?? '');
-          const end = formatter.parse(carryForwardRangeEnd);
+          const selected = formatter.hasAlternatives
+            ? formatter.variants.find(
+                (variant) =>
+                  variant.parts.some((part) => part.autoIncrement) &&
+                  variant.parse(carryForwardRangeStart ?? '') !== undefined
+              )
+            : formatter;
+          const start = selected?.parse(carryForwardRangeStart ?? '');
+          const end = selected?.parse(carryForwardRangeEnd);
           if (
             carryForwardRangeStart === null ||
             start === undefined ||
             end === undefined ||
-            formatter.canonicalize(start) >= formatter.canonicalize(end)
+            selected === undefined ||
+            selected.canonicalize(start) >= selected.canonicalize(end)
           ) {
             setBulkCarryRangeBlocked('InvalidRange');
             return undefined;

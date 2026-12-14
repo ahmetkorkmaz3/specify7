@@ -114,7 +114,8 @@ export function resolveFieldFormatter(
 
 /* eslint-disable functional/no-class */
 export class UiFormatter {
-  readonly #alternatives: RA<RegExp>;
+  readonly #alternatives: RA<UiFormatter>;
+  readonly #inputRegex: RegExp | undefined;
 
   public constructor(
     public readonly isSystem: boolean,
@@ -127,20 +128,51 @@ export class UiFormatter {
     public readonly originalIndex = 0,
     alternatives: RA<RA<Part>> = []
   ) {
-    this.#alternatives = filterArray(
-      alternatives.map((parts) => {
-        // Only complete values can match an alternative format.
-        try {
-          // eslint-disable-next-line require-unicode-regexp
-          return new RegExp(
-            `^${parts.map((part) => `(?:${part.regex})`).join('')}$`
-          );
-        } catch {
-          // Invalid XML patterns must not prevent other formats from loading.
-          return undefined;
-        }
-      })
+    try {
+      // eslint-disable-next-line require-unicode-regexp
+      this.#inputRegex = new RegExp(`^${this.inputPattern}$`);
+    } catch {
+      // Keep the editor available while a regex is incomplete.
+      this.#inputRegex = undefined;
+    }
+    this.#alternatives = alternatives.map(
+      (parts) =>
+        new UiFormatter(
+          isSystem,
+          title,
+          parts,
+          table,
+          field,
+          name,
+          originalIndex
+        )
     );
+  }
+
+  public get variants(): RA<UiFormatter> {
+    return [this, ...this.#alternatives];
+  }
+
+  public get sequencePlaceholders(): RA<string> {
+    return this.variants
+      .filter((variant) => variant.parts.some((part) => part.canAutonumber()))
+      .map((variant) =>
+        variant.parts
+          .map((part) =>
+            this.hasAlternatives &&
+            part.type === 'regex' &&
+            part.regexPlaceholder
+              ? part.regexPlaceholder
+              : part.defaultValue
+          )
+          .join('')
+      );
+  }
+
+  public get inputPattern(): string {
+    return this.parts
+      .map((part) => `(?:${part.placeholderOrValueAsRegex})`)
+      .join('');
   }
 
   public get hasAlternatives(): boolean {
@@ -148,7 +180,10 @@ export class UiFormatter {
   }
 
   public get defaultValue(): string {
-    return this.parts.map((part) => part.defaultValue).join('');
+    return (
+      this.sequencePlaceholders[0] ??
+      this.parts.map((part) => part.defaultValue).join('')
+    );
   }
 
   public get placeholder(): string {
@@ -184,20 +219,25 @@ export class UiFormatter {
   }
 
   public canAutonumber(): boolean {
-    return this.parts.some((part) => part.canAutonumber());
+    return this.sequencePlaceholders.length > 0;
   }
 
   public canAutoIncrement(): boolean {
-    return this.parts.some((part) => part.autoIncrement);
+    return this.variants.some((variant) =>
+      variant.parts.some((part) => part.autoIncrement)
+    );
   }
 
   public format(value: string): LocalizedString | undefined {
     const parsed = this.parse(value);
-    if (parsed !== undefined) return this.canonicalize(parsed);
-    const matches = this.#alternatives.some(
-      (pattern) => pattern.exec(value)?.[0] === value
-    );
-    return matches ? localized(value) : undefined;
+    let result = parsed === undefined ? undefined : this.canonicalize(parsed);
+    for (const variant of this.#alternatives) {
+      // Alternative parts preserve their input, including regex captures.
+      if (variant.#inputRegex?.exec(value)?.[0] !== value) continue;
+      if (result !== undefined) return undefined;
+      result = localized(value);
+    }
+    return result;
   }
 
   public canonicalize(values: RA<string>): LocalizedString {

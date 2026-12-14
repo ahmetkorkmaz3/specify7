@@ -33,7 +33,7 @@ test('catalog numbers use the primary format first, then complete alternatives',
     `<formats>
       <format name="CatalogNumberNumeric" system="true">
         <external>edu.ku.brc.specify.ui.CatalogNumberUIFieldFormatter</external>
-        <alternative><field type="regex" size="9" value="[0-9]{1,8}"/></alternative>
+        <alternative><field type="regex" size="9" value="X-[0-9]{1,8}"/></alternative>
         <alternative><field type="regex" size="9" value="MNHN-(AC|IC)-[0-9]{4}"/></alternative>
         <alternative><field type="regex" size="9" value="(MNHN)-\\1-[0-9]{4}"/></alternative>
       </format>
@@ -91,7 +91,7 @@ test('the accession number field accepts whole matches from alternative formats'
         <field type="numeric" size="3" inc="true"/>
         <alternative>
           <field type="constant" size="4" value="OLD-"/>
-          <field type="numeric" size="3"/>
+          <field type="numeric" size="3" inc="true"/>
         </alternative>
       </format>
     </formats>`,
@@ -105,6 +105,11 @@ test('the accession number field accepts whole matches from alternative formats'
   const parser = fieldFormatterToParser(definition.field!, formatter);
 
   expect(parser.value).toBe('ACC-###');
+  expect(parser.sequences).toEqual(['ACC-###', 'OLD-###']);
+  expect(parseValue(parser, undefined, 'OLD-###')).toMatchObject({
+    isValid: true,
+    parsed: 'OLD-###',
+  });
   expect(parseValue(parser, undefined, 'OLD-007')).toMatchObject({
     isValid: true,
     parsed: 'OLD-007',
