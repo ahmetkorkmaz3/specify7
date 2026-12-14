@@ -333,10 +333,13 @@ class CNNField(NumericField):
 
 def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatter | None:
     xml, _, __ = get_app_resource(collection, user, "UIFormatters")
-    node = next(
-        (node for node in ElementTree.XML(xml).iter('format') if node.get('name') == formatter_name),
-        None,
-    )
+    return resolve_formatter(ElementTree.XML(xml), formatter_name)
+
+
+def resolve_formatter(root, formatter_name, fallback=None):
+    node = next((node for node in root.iter('format') if node.get('name') == formatter_name), None)
+    if node is None and fallback:
+        return resolve_formatter(root, fallback)
     if node is None:
         return None
     formatter = read_formatter(node)
@@ -487,9 +490,10 @@ def get_uiformatter(
 def get_catalognumber_format(
     collection, format_name: str | None, user
 ) -> UIFormatter | None:
-    formatter = get_uiformatter_by_name(collection, user, format_name) if format_name else None
-    if formatter is None:
-        formatter = get_uiformatter_by_name(collection, user, collection.catalognumformatname)
+    # An explicit unrestricted string format resolves to None. Only inherit
+    # the collection format for missing definitions.
+    xml, _, _ = get_app_resource(collection, user, "UIFormatters")
+    formatter = resolve_formatter(ElementTree.XML(xml), format_name, collection.catalognumformatname)
     return (
         formatter._replace(model_name='CollectionObject', field_name='CatalogNumber')
         if formatter is not None else None
