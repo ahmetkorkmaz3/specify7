@@ -18,6 +18,7 @@ type Draft = {
   readonly format: Format;
   readonly values: RA<string>;
   readonly value: string;
+  readonly preview?: { readonly index: number; readonly zeros: string };
 };
 
 export function SegmentedField({
@@ -65,13 +66,43 @@ export function SegmentedField({
   );
   const sequences = compatible.filter((other) => other.automatic);
   const commit = (
-    { format, values }: Omit<Draft, 'value'>,
+    { format, values, preview }: Omit<Draft, 'value'>,
     clear = false
   ): void => {
     const next =
       clear && values.every((text) => text === '') ? '' : join(format, values);
-    setDraft({ format, values, value: next });
+    setDraft({ format, values, preview, value: next });
     handleChange(next, false);
+  };
+  const edit = (index: number, text: string): void => {
+    const updated = replaceItem(values, index, text);
+    // An exact match (including a shorter alternative) wins over padding.
+    // Store the complete number immediately for validation and keyboard saves.
+    if (
+      /^[0-9]+$/u.test(text) &&
+      !resolveSegments(formats, join(format, updated))
+    ) {
+      for (const candidate of compatible) {
+        const part = candidate.slots[index];
+        if (part.type !== 'numeric' || text.length >= part.size) continue;
+        const zeros = '0'.repeat(part.size - text.length);
+        const padded = replaceItem(updated, index, zeros + text);
+        const full = join(candidate, padded);
+        // A unique layout can pad this part before later parts are filled.
+        if (
+          full.length > (maxLength ?? Infinity) ||
+          (compatible.length > 1 && !candidate.split(full))
+        )
+          continue;
+        commit({
+          format: candidate,
+          values: padded,
+          preview: { index, zeros },
+        });
+        return;
+      }
+    }
+    commit({ format, values: updated }, true);
   };
   const requestNumber = (sequence: Format): void =>
     commit({
@@ -107,6 +138,8 @@ export function SegmentedField({
       {name !== undefined && <input type="hidden" name={name} value={value} />}
       {format.literals.map((_, index) => {
         const slot = format.slots[index];
+        const zeros =
+          pending?.preview?.index === index ? pending.preview.zeros : '';
         const masked =
           format.automatic &&
           slot?.type === 'numeric' &&
@@ -161,47 +194,61 @@ export function SegmentedField({
                 )
             )}
             {slot !== undefined && (
-              <Input.Text
-                id={index === 0 ? id : undefined}
-                forwardRef={index === 0 ? validationRef : undefined}
-                aria-label={
-                  index === 0
-                    ? undefined
-                    : `${schemaText.fieldFormat()} ${index + 1}`
-                }
-                className={`${control} min-w-0 flex-1 px-2 tabular-nums`}
+              <span
+                className="relative flex min-w-0 flex-1 tabular-nums"
                 style={{
                   flexBasis: `${Math.min(12, Math.max(slot.size, 3))}ch`,
                 }}
-                required={required && index === 0 && !masked}
-                inputMode={numeric ? 'numeric' : undefined}
-                maxLength={Number.isFinite(size) ? size : undefined}
-                placeholder={slot.regexPlaceholder ?? slot.defaultValue}
-                value={masked ? '' : values[index]}
-                onValueChange={(text) => {
-                  if (!options.some((part) => part.acceptsPartial(text)))
-                    return;
-                  // Keep the sequence token in the saved value only. Clearing
-                  // a manual alternative can restore its shared auto-number.
-                  const sequence = format.automatic ? format : sequences[0];
-                  const part = sequence?.slots[index];
-                  if (
-                    text === '' &&
-                    part?.type === 'numeric' &&
-                    part.canAutonumber()
-                  ) {
-                    commit({
-                      format: sequence,
-                      values: replaceItem(values, index, part.placeholder),
-                    });
-                    return;
+              >
+                {zeros !== '' && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 z-20 flex items-center px-2 text-gray-400"
+                  >
+                    {zeros}
+                  </span>
+                )}
+                <Input.Text
+                  id={index === 0 ? id : undefined}
+                  forwardRef={index === 0 ? validationRef : undefined}
+                  aria-label={
+                    index === 0
+                      ? undefined
+                      : `${schemaText.fieldFormat()} ${index + 1}`
                   }
-                  commit(
-                    { format, values: replaceItem(values, index, text) },
-                    true
-                  );
-                }}
-              />
+                  className={`${control} min-w-0 px-2 tabular-nums`}
+                  style={{ textIndent: `${zeros.length}ch` }}
+                  onBlur={() => {
+                    if (pending?.preview?.index === index)
+                      setDraft({ ...pending, preview: undefined });
+                  }}
+                  required={required && index === 0 && !masked}
+                  inputMode={numeric ? 'numeric' : undefined}
+                  maxLength={Number.isFinite(size) ? size : undefined}
+                  placeholder={slot.regexPlaceholder ?? slot.defaultValue}
+                  value={masked ? '' : values[index].slice(zeros.length)}
+                  onValueChange={(text) => {
+                    if (!options.some((part) => part.acceptsPartial(text)))
+                      return;
+                    // Keep the sequence token in the saved value only. Clearing
+                    // a manual alternative can restore its shared auto-number.
+                    const sequence = format.automatic ? format : sequences[0];
+                    const part = sequence?.slots[index];
+                    if (
+                      text === '' &&
+                      part?.type === 'numeric' &&
+                      part.canAutonumber()
+                    ) {
+                      commit({
+                        format: sequence,
+                        values: replaceItem(values, index, part.placeholder),
+                      });
+                      return;
+                    }
+                    edit(index, text);
+                  }}
+                />
+              </span>
             )}
           </React.Fragment>
         );

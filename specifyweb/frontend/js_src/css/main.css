@@ -232,7 +232,7 @@
       @apply text-sm;
     }
 
-    .segmented-field > input {
+    .segmented-field > span > :is(input, span) {
       @apply !px-1;
     }
 

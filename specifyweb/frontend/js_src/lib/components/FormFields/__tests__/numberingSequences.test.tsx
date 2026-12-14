@@ -28,6 +28,7 @@ function renderField(existing?: string, required = false) {
       <alternative><field type="constant" size="3" value="AB-"/><field type="numeric" size="3"/></alternative>
       <alternative><field type="constant" size="3" value="AB-"/><field type="numeric" size="3"/><field type="alpha" size="2" value="AA"/></alternative>
       <alternative><field type="constant" size="5" value="HERP-"/><field type="numeric" size="9" value="#########" pattern="123" inc="true"/></alternative>
+      <alternative><field type="constant" size="4" value="BOX-"/><field type="numeric" size="3"/><field type="separator" size="1" value="/"/><field type="numeric" size="2"/></alternative>
     </format></formats>`,
     'text/xml'
   );
@@ -174,7 +175,7 @@ test('typing replaces the automatic mask and clearing manual-only inputs leaves 
   expect(resource.get('text1')).toBe('');
 });
 
-test('clearing a sequence preserves the entered year and rejects partial numbers', async () => {
+test('padding a sequence preserves the entered year', async () => {
   const { user, resource } = renderField('YR-2022/123');
   const number = screen.getAllByRole('textbox')[1];
   await user.clear(number);
@@ -183,8 +184,9 @@ test('clearing a sequence preserves the entered year and rejects partial numbers
   expect(resource.get('text1')).toBe('YR-2022/###');
   await user.type(number, '4');
   await user.tab();
-  expect(resource.get('text1')).toBe('YR-2022/4');
-  expect(screen.getAllByRole('textbox')[0]).toBeInvalid();
+  expect(resource.get('text1')).toBe('YR-2022/004');
+  expect(number).toHaveValue('004');
+  expect(screen.getAllByRole('textbox')[0]).toBeValid();
 });
 
 test('an empty required field on an existing record requests a number on blur', async () => {
@@ -208,4 +210,49 @@ test('only regex slots use stored pattern examples after a type change', async (
   expect(resource.get('text1')).toBe('HERP-#########');
   await user.selectOptions(prefix, 'REF-');
   expect(input).toHaveAttribute('placeholder', '999');
+});
+
+test('preview zeros stay outside the input while the record is ready to save', async () => {
+  const { user, resource } = renderField();
+  await user.selectOptions(screen.getAllByRole('combobox')[0], 'HERP-');
+  const input = screen.getByRole('textbox');
+  await user.type(input, '10');
+  expect(input).toHaveValue('10');
+  expect(screen.getByText('0000000')).toHaveAttribute('aria-hidden', 'true');
+  expect(input).toBeValid();
+  expect(resource.get('text1')).toBe('HERP-000000010');
+  await user.type(input, '{backspace}');
+  expect(input).toHaveValue('1');
+  expect(resource.get('text1')).toBe('HERP-000000001');
+  await user.type(input, '0');
+  await user.tab();
+  expect(input).toHaveValue('000000010');
+  expect(screen.queryByText('0000000')).toBeNull();
+  await user.clear(input);
+  expect(input).toHaveValue('');
+  expect(resource.get('text1')).toBe('HERP-#########');
+});
+
+test('a valid shorter alternative takes priority over numeric padding', async () => {
+  const { user, resource } = renderField();
+  const input = screen.getByRole('textbox');
+  await user.type(input, '10');
+  expect(resource.get('text1')).toBe('DEMO-TOL-10');
+  await user.tab();
+  expect(input).toHaveValue('10');
+  expect(input).toBeValid();
+});
+
+test('independent numeric parts pad as each is entered', async () => {
+  const { user, resource } = renderField();
+  await user.selectOptions(screen.getAllByRole('combobox')[0], 'BOX-');
+  const [box, item] = screen.getAllByRole('textbox');
+  await user.type(box, '7');
+  await user.tab();
+  expect(box).toHaveValue('007');
+  await user.type(item, '2');
+  expect(resource.get('text1')).toBe('BOX-007/02');
+  await user.tab();
+  expect(item).toHaveValue('02');
+  expect(box).toBeValid();
 });
