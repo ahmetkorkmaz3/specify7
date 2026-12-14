@@ -1,4 +1,5 @@
 import React from 'react';
+import { isDisjointWith, JS, NFA } from 'refa';
 import type { LocalizedString } from 'typesafe-i18n';
 
 import { useTriggerState } from '../../hooks/useTriggerState';
@@ -15,8 +16,7 @@ import { Input, Label, Select } from '../Atoms/Form';
 import { icons } from '../Atoms/Icons';
 import { ReadOnlyContext } from '../Core/Contexts';
 import type { SpecifyTable } from '../DataModel/specifyTable';
-import { fieldFormatterLocalization } from '.';
-import { formatConflict } from './overlap';
+import { fieldFormatterLocalization, resolveFieldFormatter } from '.';
 import type { FieldFormatter, FieldFormatterPart } from './spec';
 import {
   fieldFormatterTypesWithForcedSize,
@@ -353,4 +353,43 @@ function RegexField({
       onValueChange={setPendingValue}
     />
   );
+}
+
+// Compare accepted languages, including placeholders. Checking examples alone
+// misses partial intersections such as ACC-### and ACC-1##.
+function formatConflict(definition: FieldFormatter):
+  | {
+      readonly index: number;
+      readonly message: string;
+    }
+  | undefined {
+  if (definition.alternatives.length === 0) return undefined;
+  const variants = resolveFieldFormatter(definition, 0)?.variants ?? [];
+  try {
+    const machines = variants.map(({ inputPattern }) => {
+      // eslint-disable-next-line require-unicode-regexp
+      const parsed = JS.Parser.fromLiteral(new RegExp(inputPattern)).parse();
+      return NFA.fromRegex(
+        parsed.expression,
+        { maxCharacter: parsed.maxCharacter },
+        {},
+        new NFA.LimitedNodeFactory(2048)
+      );
+    });
+    for (const [right, machine] of machines.entries()) {
+      for (let left = 0; left < right; left++) {
+        if (!isDisjointWith(machines[left], machine, 10000))
+          return {
+            index: right,
+            message: resourcesText.overlappingFormats({
+              first: left + 1,
+              second: right + 1,
+            }),
+          };
+      }
+    }
+    return undefined;
+  } catch {
+    return { index: 1, message: resourcesText.unverifiableFormats() };
+  }
 }
