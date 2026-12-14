@@ -375,7 +375,7 @@ class YearPart extends Part {
 }
 
 class AlphaNumberPart extends Part {
-  public readonly type = 'alpha';
+  public readonly type = 'alphanumeric';
 
   public get regex(): LocalizedString {
     return localized(`[a-zA-Z0-9]{${this.size}}`);
