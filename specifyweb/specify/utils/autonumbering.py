@@ -49,8 +49,7 @@ def prepare_formatted_updates(
 ) -> tuple[list[tuple[UIFormatter, Sequence[str]]], set[str]]:
     pending = []
     normalized = set()
-    # Preserve existing identifiers on type changes. Only a deliberate edit
-    # to a multi-format field opts into validation and sequence allocation.
+    # A type change alone must never renumber an existing identifier.
     for formatter in get_uiformatters(collection, obj, user, changed_fields):
         field_name = formatter.field_name.lower()
         if field_name not in changed_fields:
@@ -65,9 +64,8 @@ def prepare_formatted_updates(
                 raise
             continue
         if selected.needs_autonumber(parsed):
-            if formatter.alternatives:
-                pending.append((selected, parsed))
-                normalized.add(field_name)
+            pending.append((selected, parsed))
+            normalized.add(field_name)
         elif value != '':
             canonical = selected.canonicalize(parsed)
             if canonical != value:

@@ -304,3 +304,13 @@ class TestUpdateCompatibility(ApiTests):
             })
         self.assertEqual(updated.catalognumber, 'legacy')
         self.assertEqual(updated.collectionobjecttype_id, self.collectionobjecttype.id)
+
+    def test_single_numeric_edit_allocates_instead_of_storing_hashes(self):
+        from .test_catalog_formats import definitions, NUMERIC
+        obj = Collectionobject.objects.create(collection=self.collection, catalognumber='000000010')
+        with patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC)):
+            updated = put_resource(self.collection, self.agent, 'collectionobject', obj.id, obj.version, {
+                'catalognumber': '#########',
+            })
+        updated.refresh_from_db()
+        self.assertEqual(updated.catalognumber, '000000011')
