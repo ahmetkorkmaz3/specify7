@@ -136,7 +136,7 @@ class TestCatalogNumberFormats(ApiTests):
         self.create_object("MNHN-IC-99999999")
         self.client.force_login(self.specifyuser)
         for _ in range(2):
-            response = self.client.get("/series/next_catalog_number/", {
+            response = self.client.get("/series/next_autonumber/", {
                 "formatter": "test",
                 "placeholder": "MNHN-IC-#########",
             })

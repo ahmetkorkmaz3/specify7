@@ -21,15 +21,13 @@ from specifyweb.specify.views import login_maybe_required, openapi
 
 @login_maybe_required
 @require_GET
-def next_autonumber(request: http.HttpRequest, catalog_number_only=False):
+def next_autonumber(request: http.HttpRequest):
     collection = request.specify_collection
     formatter = get_uiformatter_by_name(collection, request.specify_user, request.GET.get('formatter', ''))
     if formatter is None:
         return http.JsonResponse({'value': None})
     table_name = formatter.model_name.lower()
     field_name = formatter.field_name.lower()
-    if catalog_number_only and (table_name, field_name) != ('collectionobject', 'catalognumber'):
-        return http.JsonResponse({'value': None})
 
     model = get_model(table_name)
     if model is None:
