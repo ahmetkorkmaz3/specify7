@@ -1,18 +1,24 @@
 import { fireEvent, screen } from '@testing-library/react';
 import React from 'react';
 
+import { localized } from '../../../utils/types';
 import { requireContext } from '../../../tests/helpers';
 import { mount } from '../../../tests/reactUtils';
 import { fieldFormatterToParser } from '../../../utils/parser/definitions';
 import { tables } from '../../DataModel/tables';
 import { resolveFieldFormatter } from '../../FieldFormatters';
+import type { FieldFormatter } from '../../FieldFormatters/spec';
 import { fieldFormattersSpec } from '../../FieldFormatters/spec';
 import { xmlToSpec } from '../../Syncer/xmlUtils';
 import { UiField } from '../Field';
 
 requireContext();
 
-function renderField(existing?: string, required = false) {
+function renderField(
+  existing?: string,
+  required = false,
+  external?: FieldFormatter['external']
+) {
   const resource = new tables.Accession.Resource(
     existing === undefined ? {} : { id: 1, text1: existing },
     { noBusinessRules: true }
@@ -39,7 +45,10 @@ function renderField(existing?: string, required = false) {
   const field = tables.Accession.strictGetLiteralField('text1');
   const parser = fieldFormatterToParser(
     field,
-    resolveFieldFormatter(definition, 0)!
+    resolveFieldFormatter(
+      external ? { ...definition, external } : definition,
+      0
+    )!
   );
   const { user } = mount(
     <UiField
@@ -255,4 +264,19 @@ test('independent numeric parts pad as each is entered', async () => {
   await user.tab();
   expect(item).toHaveValue('02');
   expect(box).toBeValid();
+});
+
+test('the built-in numeric formatter previews its canonical width', async () => {
+  const { user, resource } = renderField(
+    undefined,
+    false,
+    localized('CatalogNumberUIFieldFormatter')
+  );
+  const input = screen.getByRole('textbox');
+  await user.type(input, '10');
+  expect(input).toHaveValue('10');
+  expect(screen.getByText('0000000')).toBeInTheDocument();
+  expect(resource.get('text1')).toBe('000000010');
+  await user.tab();
+  expect(input).toHaveValue('000000010');
 });

@@ -416,7 +416,7 @@ export function fieldFormatterToParser(
       ? undefined
       : (value: unknown): string => formatter.canonicalize(value as RA<string>),
     value: canAutoNumber ? formatter.defaultValue : undefined,
-    ...(hasAlternatives
+    ...(formatter.usesSegmentedInput
       ? { fieldFormats: formatter.fieldFormats(autoNumberingEnabled) }
       : {}),
   };

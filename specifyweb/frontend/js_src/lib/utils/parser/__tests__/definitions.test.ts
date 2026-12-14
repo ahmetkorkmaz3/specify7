@@ -120,7 +120,13 @@ describe('resolveParser', () => {
       getUiFormatter: () => uiFormatter,
     } as unknown as LiteralField;
     expect(
-      removeKey(resolveParser(field), 'formatters', 'parser', 'validators')
+      removeKey(
+        resolveParser(field),
+        'formatters',
+        'parser',
+        'validators',
+        'fieldFormats'
+      )
     ).toEqual({
       ...parserFromType('java.lang.String'),
       required: false,
@@ -128,7 +134,8 @@ describe('resolveParser', () => {
         fieldFormatterToParser(field, uiFormatter),
         'formatters',
         'parser',
-        'validators'
+        'validators',
+        'fieldFormats'
       ),
     });
   });
@@ -241,6 +248,12 @@ describe('formatterToParser', () => {
       ...parser
     } = fieldFormatterToParser({}, uiFormatter);
     expect(parser).toEqual({
+      fieldFormats: [
+        expect.objectContaining({
+          label: uiFormatter.defaultValue,
+          automatic: true,
+        }),
+      ],
       pattern: uiFormatter.regex,
       title,
       placeholder: uiFormatter.placeholder,

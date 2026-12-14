@@ -231,6 +231,12 @@ export class UiFormatter {
       .join('');
   }
 
+  public get usesSegmentedInput(): boolean {
+    return (
+      this.hasAlternatives || this.parts.some((part) => part.type === 'numeric')
+    );
+  }
+
   public get hasAlternatives(): boolean {
     return this.#alternatives.length > 0;
   }

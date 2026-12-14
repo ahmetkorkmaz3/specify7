@@ -78,10 +78,14 @@ export function SegmentedField({
     const updated = replaceItem(values, index, text);
     // An exact match (including a shorter alternative) wins over padding.
     // Store the complete number immediately for validation and keyboard saves.
-    if (
-      /^[0-9]+$/u.test(text) &&
-      !resolveSegments(formats, join(format, updated))
-    ) {
+    if (/^[0-9]+$/u.test(text)) {
+      const exact = resolveSegments(formats, join(format, updated));
+      // The built-in numeric formatter accepts short input and canonicalizes
+      // it to nine digits. Its exact matches still need a padding preview.
+      if (exact && exact.format.slots[index]?.canonicalize(text) === text) {
+        commit({ format, values: updated }, true);
+        return;
+      }
       for (const candidate of compatible) {
         const part = candidate.slots[index];
         if (part.type !== 'numeric' || text.length >= part.size) continue;
