@@ -80,16 +80,12 @@ class FormatMismatch(ValueError):
         self.value = value
         self.formatter = formatter
 
-class ToleranceRule(NamedTuple):
-    name: str
-    pattern: re.Pattern[str]
-
 class UIFormatter(NamedTuple):
     model_name: str
     field_name: str
     fields: list["Field"]
     format_name: str
-    tolerance_rules: tuple[ToleranceRule, ...] = ()
+    alternatives: tuple[re.Pattern[str], ...] = ()
     input_template: str | None = None
 
     def parse_regexp(self) -> str:
@@ -103,11 +99,11 @@ class UIFormatter(NamedTuple):
         return match.groups()
 
     def parse_input(self, value: str) -> Sequence[str] | None:
-        """Return primary format parts, or None for a tolerated literal value."""
+        """Return primary format parts, or None for a literal matching an alternative value."""
         try:
             return self.parse(value)
         except FormatMismatch:
-            if isinstance(value, str) and any(rule.pattern.fullmatch(value) for rule in self.tolerance_rules):
+            if isinstance(value, str) and any(pattern.fullmatch(value) for pattern in self.alternatives):
                 return None
             raise
 
@@ -316,7 +312,7 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
     )
     if node is None:
         return None
-    tolerance_rules = read_tolerance_rules(node)
+    alternatives = read_alternatives(node)
     external = node.find('external')
     if external is not None and external.text is not None:
         name = external.text.split('.')[-1]
@@ -326,7 +322,7 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
                 'CatalogNumber',
                 [CNNField()],
                 formatter_name,
-                tolerance_rules,
+                alternatives,
             )
         else:
             return None
@@ -334,7 +330,7 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
         field_nodes = node.findall('field')
         fields = list(map(new_field, field_nodes))
         input_template = None
-        if tolerance_rules:
+        if alternatives:
             template_parts = []
             for field, field_node in zip(fields, field_nodes):
                 if isinstance(field, YearField) and field.value == 'YEAR':
@@ -349,22 +345,24 @@ def get_uiformatter_by_name(collection, user, formatter_name: str) -> UIFormatte
             field_name = node.attrib.get('fieldname') or node.attrib['fieldName'],
             fields = fields,
             format_name = formatter_name,
-            tolerance_rules = tolerance_rules,
+            alternatives = alternatives,
             input_template = input_template,
         )
 
-def read_tolerance_rules(format_node: ElementTree.Element) -> tuple[ToleranceRule, ...]:
-    rules = []
-    for node in format_node.findall('tolerance'):
-        name = node.get('name', '').strip()
-        pattern = node.get('pattern', '')
-        if not name or not pattern.strip():
+def read_alternatives(format_node: ElementTree.Element) -> tuple[re.Pattern[str], ...]:
+    patterns = []
+    for alternative in format_node.findall('alternative'):
+        fields = list(map(new_field, alternative.findall('field')))
+        if not fields:
             continue
+        # Only the main format accepts placeholders. Noncapturing groups keep
+        # regex alternation inside its part without shifting backreferences.
+        pattern = ''.join(f'(?:{field.value_regexp()})' for field in fields)
         try:
-            rules.append(ToleranceRule(name, re.compile(pattern, re.ASCII)))
+            patterns.append(re.compile(pattern))
         except re.error:
-            logger.warning("Invalid tolerance rule %r in formatter %r", name, format_node.get('name'))
-    return tuple(rules)
+            logger.warning("Invalid alternative in formatter %r", format_node.get('name'))
+    return tuple(patterns)
 
 def new_field(node) -> Field:
     Field = {

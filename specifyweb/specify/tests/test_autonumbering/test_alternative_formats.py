@@ -13,7 +13,7 @@ from specifyweb.specify.tests.test_api import ApiTests
 from specifyweb.specify.utils.uiformatters import FormatMismatch, get_catalognumber_format
 
 
-class TestCatalogNumberTolerance(ApiTests):
+class TestCatalogNumberFormats(ApiTests):
     def setUp(self):
         super().setUp()
         resource = patch(
@@ -23,10 +23,10 @@ class TestCatalogNumberTolerance(ApiTests):
                   <format name="test" class="CollectionObject" fieldName="catalogNumber">
                     <field type="constant" size="8" value="MNHN-IC-"/>
                     <field type="numeric" size="9" inc="true"/>
-                    <tolerance name="Ichthyology 1893" pattern="^MNHN-AC-1893-[0-9]{4}$"/>
-                    <tolerance name="Short numbers" pattern="^MNHN-IC-[0-9]{1,8}$"/>
-                    <tolerance name="Broad match" pattern="^MNHN-IC-.+$"/>
-                    <tolerance name="Invalid regex" pattern="["/>
+                    <alternative><field type="regex" value="^MNHN-AC-1893-[0-9]{4}$"/></alternative>
+                    <alternative><field type="regex" value="^MNHN-IC-[0-9]{1,8}$"/></alternative>
+                    <alternative><field type="regex" value="^MNHN-IC-.+$"/></alternative>
+                    <alternative><field type="regex" value="["/></alternative>
                   </format>
                 </formats>
             """, "text/xml", None),
@@ -73,11 +73,11 @@ class TestCatalogNumberTolerance(ApiTests):
         with self.assertRaises(FormatMismatch):
             self.create_object("MNHN-AC-1893-41")
 
-    def test_workbench_preserves_a_tolerated_number_and_rejects_partial_matches(self):
+    def test_workbench_preserves_an_alternative_number_and_rejects_partial_matches(self):
         options = extend_columnoptions(parse_column_options("Catalog Number"), self.collection,
                                        "CollectionObject", "catalognumber")
-        tolerated = parse_value("CollectionObject", "catalognumber", "MNHN-AC-1893-0412", options)
-        self.assertEqual(tolerated.upload, {"catalognumber": "MNHN-AC-1893-0412"})
+        alternative = parse_value("CollectionObject", "catalognumber", "MNHN-AC-1893-0412", options)
+        self.assertEqual(alternative.upload, {"catalognumber": "MNHN-AC-1893-0412"})
         rejected = parse_value("CollectionObject", "catalognumber", "X-MNHN-AC-1893-0412", options)
         self.assertIsInstance(rejected, WorkBenchParseFailure)
         self.assertEqual(rejected.message, "formatMismatch")
@@ -107,10 +107,10 @@ class TestCatalogNumberTolerance(ApiTests):
         self.assertIsInstance(results[2].record_result, ParseFailures)
         self.assertEqual(numbers, ["MNHN-IC-000000001", "MNHN-IC-99999999", "MNHN-IC-000000002"])
 
-    def test_invalid_rule_is_skipped_and_primary_format_takes_precedence(self):
+    def test_invalid_alternative_is_skipped_and_primary_format_takes_precedence(self):
         formatter = get_catalognumber_format(self.collection, None, self.specifyuser)
         self.assertIsNotNone(formatter)
-        self.assertEqual(len(formatter.tolerance_rules), 3)
+        self.assertEqual(len(formatter.alternatives), 3)
         self.assertIsNone(formatter.parse_input("MNHN-IC-99999999"))
         self.assertEqual(formatter.parse_input("MNHN-IC-000123458"), ("MNHN-IC-", "000123458"))
         with self.assertRaises(FormatMismatch):
@@ -128,7 +128,7 @@ class TestCatalogNumberTolerance(ApiTests):
         self.assertEqual(self.create_object("MNHN-IC-#########").catalognumber, "MNHN-IC-000000001")
 
 
-class TestFieldFormatTolerance(ApiTests):
+class TestFieldFormats(ApiTests):
     def setUp(self):
         super().setUp()
         container = Splocalecontainer.objects.create(
@@ -143,7 +143,10 @@ class TestFieldFormatTolerance(ApiTests):
                   <format name="AccDemo" class="Accession" fieldName="accessionNumber">
                     <field type="constant" size="4" value="ACC-"/>
                     <field type="numeric" size="3" inc="true"/>
-                    <tolerance name="Legacy" pattern="OLD-[0-9]{3}"/>
+                    <alternative>
+                      <field type="constant" size="4" value="OLD-"/>
+                      <field type="numeric" size="3"/>
+                    </alternative>
                   </format>
                 </formats>
             """, "text/xml", None),

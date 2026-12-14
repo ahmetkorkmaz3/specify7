@@ -48,7 +48,7 @@ def validate_formatted_updates(collection, user, obj, changed_fields: set[str]) 
 
     for formatter in get_uiformatters(collection, obj, user, changed_fields):
         field_name = formatter.field_name.lower()
-        if not formatter.tolerance_rules and not (is_collection_object and field_name == 'catalognumber'):
+        if not formatter.alternatives and not (is_collection_object and field_name == 'catalognumber'):
             continue
         value = getattr(obj, field_name)
         if value is None:

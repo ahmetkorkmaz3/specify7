@@ -134,7 +134,7 @@ def extend_columnoptions(
     blank_autonumber = (
         ui_formatter.autonumber_placeholder()
         if ui_formatter is not None
-        and ui_formatter.tolerance_rules
+        and ui_formatter.alternatives
         else None
     )
 
