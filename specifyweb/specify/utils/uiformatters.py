@@ -525,3 +525,31 @@ def get_catalognumber_format(
         formatter._replace(model_name='CollectionObject', field_name='CatalogNumber')
         if formatter is not None else None
     )
+
+
+def catalog_formats(collection, user):
+    """Resolve each assigned catalog format once, including type overrides."""
+    xml, _, _ = get_app_resource(collection, user, 'UIFormatters')
+    root = ElementTree.XML(xml)
+    default = collection.catalognumformatname
+    if not default:
+        default = Item.objects.filter(
+            container__discipline=collection.discipline, container__schematype=0,
+            container__name__iexact='CollectionObject', name__iexact='catalogNumber',
+        ).values_list('format', flat=True).first()
+    names = {default, *(cot.catalognumberformatname for cot in collection.cotypes.all()
+                         if cot.catalognumberformatname)}
+    return {name: resolve_formatter(root, name, default) for name in names}
+
+
+def numeric_catalog_format(formatter: UIFormatter | None) -> bool:
+    # Only the built-in numeric field defines insignificant leading zeros.
+    # Fixed-width custom identifiers must retain theirs in text exports.
+    return formatter is not None and all(
+        len(variant.fields) == 1 and isinstance(variant.fields[0], CNNField)
+        for variant in formatter.variants()
+    )
+
+
+def all_numeric_catnum_formats(collection, user=None) -> bool:
+    return all(map(numeric_catalog_format, catalog_formats(collection, user).values()))
