@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from django.db.models import Value, Case, When
 
-from .uiformatters import FormatMismatch, UIFormatter, get_uiformatters
+from .uiformatters import UIFormatter, get_uiformatters
 from ..models_utils.lock_tables import LockDispatcher
 import logging
 from typing import MutableMapping, Callable
@@ -46,27 +46,17 @@ def prepare_formatted_updates(
     collection, user, obj, changed_fields: set[str]
 ) -> list[tuple[UIFormatter, Sequence[str]]]:
     pending = []
-    validate_fields = changed_fields
-    is_collection_object = obj._meta.model_name == 'collectionobject'
-    if is_collection_object and 'collectionobjecttype' in changed_fields:
-        validate_fields = changed_fields | {'catalognumber'}
-
-    for formatter in get_uiformatters(collection, obj, user, validate_fields):
+    # Preserve existing identifiers on type changes. Only a deliberate edit
+    # to a multi-format field opts into validation and sequence allocation.
+    for formatter in get_uiformatters(collection, obj, user, changed_fields):
         field_name = formatter.field_name.lower()
-        if not formatter.alternatives and not (is_collection_object and field_name == 'catalognumber'):
+        if not formatter.alternatives or field_name not in changed_fields:
             continue
         value = getattr(obj, field_name)
         if value is None:
             continue
         selected, parsed = formatter.parse_input(value)
         if selected.needs_autonumber(parsed):
-            # A type change alone must never renumber a collection object.
-            if not formatter.alternatives or field_name not in changed_fields:
-                raise FormatMismatch(
-                    "Cannot auto-number this field on update.",
-                    value=repr(value),
-                    formatter=formatter.value(),
-                )
             pending.append((selected, parsed))
     return pending
 

@@ -274,3 +274,18 @@ class TestFieldFormats(ApiTests):
         with patch("specifyweb.specify.utils.uiformatters.get_app_resource", return_value=(xml, None, None)):
             formatter = get_catalognumber_format(self.collection, "test", self.specifyuser)
         self.assertEqual(formatter.autonumber_placeholder(), "###")
+
+
+class TestUpdateCompatibility(ApiTests):
+    def test_changing_only_the_type_preserves_a_legacy_number(self):
+        obj = Collectionobject.objects.create(collection=self.collection, catalognumber='legacy')
+        with patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=(
+            '<formats><format name="test"><external>CatalogNumberUIFieldFormatter</external>'
+            '<alternative><field type="constant" size="1" value="A"/></alternative></format></formats>',
+            'text/xml', None,
+        )):
+            updated = put_resource(self.collection, self.agent, 'collectionobject', obj.id, obj.version, {
+                'collectionobjecttype': uri_for_model('collectionobjecttype', self.collectionobjecttype.id),
+            })
+        self.assertEqual(updated.catalognumber, 'legacy')
+        self.assertEqual(updated.collectionobjecttype_id, self.collectionobjecttype.id)
