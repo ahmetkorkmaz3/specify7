@@ -153,20 +153,41 @@ export class UiFormatter {
     return [this, ...this.#alternatives];
   }
 
+  private template(variant: UiFormatter): string {
+    return variant.parts
+      .map((part) =>
+        this.hasAlternatives && part.type === 'regex' && part.regexPlaceholder
+          ? part.regexPlaceholder
+          : part.defaultValue
+      )
+      .join('');
+  }
+
   public get sequencePlaceholders(): RA<string> {
     return this.variants
       .filter((variant) => variant.parts.some((part) => part.canAutonumber()))
-      .map((variant) =>
-        variant.parts
-          .map((part) =>
-            this.hasAlternatives &&
-            part.type === 'regex' &&
-            part.regexPlaceholder
-              ? part.regexPlaceholder
-              : part.defaultValue
-          )
-          .join('')
-      );
+      .map((variant) => this.template(variant));
+  }
+
+  public fieldFormats(autoNumberingEnabled: boolean) {
+    return this.variants.map((variant) => {
+      const template = this.template(variant);
+      const automatic =
+        autoNumberingEnabled &&
+        variant.parts.some((part) => part.canAutonumber());
+      // Examples and masks describe a manual entry. Only insert its fixed prefix.
+      let prefix = '';
+      for (const part of variant.parts) {
+        if (!(part instanceof ConstantPart)) break;
+        prefix += part.placeholder;
+      }
+      return {
+        label: template || variant.inputPattern,
+        initialValue: automatic ? template : prefix,
+        matches: (value: string) =>
+          variant.#inputRegex?.exec(value)?.[0] === value,
+      };
+    });
   }
 
   public get inputPattern(): string {

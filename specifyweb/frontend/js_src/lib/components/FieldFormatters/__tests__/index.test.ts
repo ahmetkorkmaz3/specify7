@@ -105,7 +105,10 @@ test('the accession number field accepts whole matches from alternative formats'
   const parser = fieldFormatterToParser(definition.field!, formatter);
 
   expect(parser.value).toBe('ACC-###');
-  expect(parser.sequences).toEqual(['ACC-###', 'OLD-###']);
+  expect(parser.fieldFormats?.map(({ label }) => label)).toEqual([
+    'ACC-###',
+    'OLD-###',
+  ]);
   expect(parseValue(parser, undefined, 'OLD-###')).toMatchObject({
     isValid: true,
     parsed: 'OLD-###',
