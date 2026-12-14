@@ -27,7 +27,6 @@ import type { UiFormatter } from '.';
 import { resolveFieldFormatter } from '.';
 import { FieldFormatterParts } from './Parts';
 import type { FieldFormatter } from './spec';
-import { ToleranceRules } from './ToleranceRules';
 
 export function FieldFormatterElement({
   item,
@@ -37,21 +36,18 @@ export function FieldFormatterElement({
   const [fieldFormatter] = item;
   const canEditParts =
     fieldFormatter.external === undefined && fieldFormatter.table !== undefined;
-  const canEditTolerance =
-    fieldFormatter.field !== undefined &&
-    (canEditParts ||
-      (fieldFormatter.external !== undefined &&
-        parseJavaClassName(fieldFormatter.external) ===
-          'CatalogNumberUIFieldFormatter'));
+  const numericCatalog =
+    fieldFormatter.external !== undefined &&
+    parseJavaClassName(fieldFormatter.external) ===
+      'CatalogNumberUIFieldFormatter';
   return (
     <>
       <FieldPicker fieldFormatter={item} />
-      {canEditParts ? (
+      {canEditParts || numericCatalog ? (
         <FieldFormatterParts fieldFormatter={item} />
       ) : (
         <ErrorMessage>{resourcesText.editorNotAvailable()}</ErrorMessage>
       )}
-      {canEditTolerance && <ToleranceRules item={item} />}
       <FieldFormatterPreview fieldFormatter={fieldFormatter} />
     </>
   );

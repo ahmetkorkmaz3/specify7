@@ -28,14 +28,14 @@ test('regular expression anchors and JavaScript slashes are removed', () => {
 mockTime();
 requireContext();
 
-test('catalog numbers use the primary format first, then whole tolerance rules', () => {
+test('catalog numbers use the primary format first, then complete alternatives', () => {
   const xml = new DOMParser().parseFromString(
     `<formats>
       <format name="CatalogNumberNumeric" system="true">
         <external>edu.ku.brc.specify.ui.CatalogNumberUIFieldFormatter</external>
-        <tolerance name="Short numbers" pattern="[0-9]{1,8}"/>
-        <tolerance name="Legacy series" pattern="MNHN-(AC|IC)-[0-9]{4}" example="MNHN-AC-0412"/>
-        <tolerance name="Repeated prefix" pattern="(MNHN)-\\1-[0-9]{4}"/>
+        <alternative><field type="regex" size="9" value="[0-9]{1,8}"/></alternative>
+        <alternative><field type="regex" size="9" value="MNHN-(AC|IC)-[0-9]{4}"/></alternative>
+        <alternative><field type="regex" size="9" value="(MNHN)-\\1-[0-9]{4}"/></alternative>
       </format>
     </formats>`,
     'text/xml'
@@ -46,29 +46,20 @@ test('catalog numbers use the primary format first, then whole tolerance rules',
     toSimpleXmlNode(xmlToJson(xml.documentElement))
   );
   const [spec] = parsed.fieldFormatters;
-  const updatedRules = [
-    ...spec.toleranceRules.slice(1),
-    {
-      name: localized('Series B'),
-      pattern: localized('B-[0-9]+'),
-      example: localized('B-12'),
-    },
-  ];
+  const alternatives = spec.alternatives.slice(1);
   const roundTripped = new DOMParser().parseFromString(
     updateXml(
       syncer.deserializer({
         ...parsed,
-        fieldFormatters: [{ ...spec, toleranceRules: updatedRules }],
+        fieldFormatters: [{ ...spec, alternatives }],
       })
     ),
     'text/xml'
   );
-  const savedRules = xmlToSpec(roundTripped.documentElement, xmlSpec)
-    .fieldFormatters[0].toleranceRules;
-  expect(
-    savedRules.map(({ name, pattern, example }) => [name, pattern, example])
-  ).toEqual(
-    updatedRules.map(({ name, pattern, example }) => [name, pattern, example])
+  const saved = xmlToSpec(roundTripped.documentElement, xmlSpec)
+    .fieldFormatters[0];
+  expect(saved.alternatives.map(({ parts }) => parts[0].placeholder)).toEqual(
+    alternatives.map(({ parts }) => parts[0].placeholder)
   );
   const formatter = resolveFieldFormatter(spec, 0)!;
   const parser = fieldFormatterToParser({}, formatter);
@@ -91,14 +82,17 @@ test('catalog numbers use the primary format first, then whole tolerance rules',
   });
 });
 
-test('the accession number field accepts whole matches from its tolerance rules', () => {
+test('the accession number field accepts whole matches from alternative formats', () => {
   const xml = new DOMParser().parseFromString(
     `<formats>
       <format name="AccessionDemo" system="false"
               class="edu.ku.brc.specify.datamodel.Accession" fieldname="accessionNumber">
         <field type="constant" size="4" value="ACC-"/>
         <field type="numeric" size="3" inc="true"/>
-        <tolerance name="Legacy accession numbers" pattern="OLD-[0-9]{3}"/>
+        <alternative>
+          <field type="constant" size="4" value="OLD-"/>
+          <field type="numeric" size="3"/>
+        </alternative>
       </format>
     </formats>`,
     'text/xml'

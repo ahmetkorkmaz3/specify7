@@ -19,9 +19,8 @@ import { tables } from '../DataModel/tables';
 import { error } from '../Errors/assert';
 import { load } from '../InitialContext';
 import { xmlToSpec } from '../Syncer/xmlUtils';
-import type { FieldFormatter, FieldFormatterPart, ToleranceRule } from './spec';
+import type { FieldFormatter, FieldFormatterPart } from './spec';
 import { fieldFormattersSpec, trimRegexString } from './spec';
-import { compileTolerancePattern } from './tolerance';
 
 let uiFormatters: IR<UiFormatter>;
 let uiFormattersGeneration = 0;
@@ -73,43 +72,49 @@ export const refreshUiFormatters = async (): Promise<
 export const getUiFormatters = (): typeof uiFormatters =>
   uiFormatters ?? error('Tried to access UI formatters before fetching them');
 
+function resolveParts(parts: FieldFormatter['parts']): RA<Part> {
+  return filterArray(
+    parts.map((part) =>
+      typeof part.type === 'string'
+        ? new fieldFormatterTypeMapper[part.type](part)
+        : undefined
+    )
+  );
+}
+
 export function resolveFieldFormatter(
   formatter: FieldFormatter,
   index: number
 ): UiFormatter | undefined {
+  const alternatives = formatter.alternatives
+    .map(({ parts }) => resolveParts(parts))
+    .filter((parts) => parts.length > 0);
   if (typeof formatter.external === 'string') {
     return parseJavaClassName(formatter.external) ===
       'CatalogNumberUIFieldFormatter'
-      ? new CatalogNumberNumeric(formatter.toleranceRules)
+      ? new CatalogNumberNumeric(alternatives)
       : parseJavaClassName(formatter.external) ===
           'CatalogNumberStringUIFieldFormatter'
         ? new CatalogNumberString()
         : undefined;
   } else {
-    const parts = filterArray(
-      formatter.parts.map((part) =>
-        typeof part.type === 'string'
-          ? new fieldFormatterTypeMapper[part.type](part)
-          : undefined
-      )
-    );
     return new UiFormatter(
       formatter.isSystem,
       // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
       formatter.title || formatter.name,
-      parts,
+      resolveParts(formatter.parts),
       formatter.table,
       formatter.field,
       formatter.name,
       index,
-      formatter.toleranceRules
+      alternatives
     );
   }
 }
 
 /* eslint-disable functional/no-class */
 export class UiFormatter {
-  readonly #tolerancePatterns: RA<RegExp>;
+  readonly #alternatives: RA<RegExp>;
 
   public constructor(
     public readonly isSystem: boolean,
@@ -120,17 +125,26 @@ export class UiFormatter {
     public readonly field: LiteralField | undefined,
     public readonly name: string,
     public readonly originalIndex = 0,
-    toleranceRules: RA<ToleranceRule> = []
+    alternatives: RA<RA<Part>> = []
   ) {
-    this.#tolerancePatterns = filterArray(
-      toleranceRules.map(({ name, pattern }) =>
-        name.trim() === '' ? undefined : compileTolerancePattern(pattern)
-      )
+    this.#alternatives = filterArray(
+      alternatives.map((parts) => {
+        // Only complete values can match an alternative format.
+        try {
+          // eslint-disable-next-line require-unicode-regexp
+          return new RegExp(
+            `^${parts.map((part) => `(?:${part.regex})`).join('')}$`
+          );
+        } catch {
+          // Invalid XML patterns must not prevent other formats from loading.
+          return undefined;
+        }
+      })
     );
   }
 
-  public get hasToleranceRules(): boolean {
-    return this.#tolerancePatterns.length > 0;
+  public get hasAlternatives(): boolean {
+    return this.#alternatives.length > 0;
   }
 
   public get defaultValue(): string {
@@ -180,10 +194,10 @@ export class UiFormatter {
   public format(value: string): LocalizedString | undefined {
     const parsed = this.parse(value);
     if (parsed !== undefined) return this.canonicalize(parsed);
-    const tolerated = this.#tolerancePatterns.some((pattern) =>
-      pattern.test(value)
+    const matches = this.#alternatives.some(
+      (pattern) => pattern.exec(value)?.[0] === value
     );
-    return tolerated ? localized(value) : undefined;
+    return matches ? localized(value) : undefined;
   }
 
   public canonicalize(values: RA<string>): LocalizedString {
@@ -364,7 +378,7 @@ class CatalogNumberNumericField extends NumericPart {
 
 // REFACTOR: tables.CollectionObject is always undefined in the global scope
 export class CatalogNumberNumeric extends UiFormatter {
-  public constructor(toleranceRules?: RA<ToleranceRule>) {
+  public constructor(alternatives?: RA<RA<Part>>) {
     super(
       true,
       formsText.catalogNumberNumericFormatter(),
@@ -380,7 +394,7 @@ export class CatalogNumberNumeric extends UiFormatter {
       tables.CollectionObject?.getLiteralField('catalogNumber'),
       'CatalogNumberNumeric',
       0,
-      toleranceRules
+      alternatives
     );
   }
 }

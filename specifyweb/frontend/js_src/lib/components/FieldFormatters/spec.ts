@@ -93,7 +93,22 @@ export type FieldFormatter = SpecToJson<
 
 export type FieldFormatterPart = FieldFormatter['parts'][number];
 
-export type ToleranceRule = FieldFormatter['toleranceRules'][number];
+const formatParts = () =>
+  pipe(
+    syncers.xmlChildren('field'),
+    syncers.map(
+      pipe(
+        syncers.object(partSpec()),
+        syncer(normalizeFieldFormatterPart, (part) => ({
+          ...part,
+          placeholder:
+            part.type === 'regex'
+              ? localized(normalizeRegexString(part.placeholder))
+              : part.placeholder,
+        }))
+      )
+    )
+  );
 
 const formatterSpec = f.store(() =>
   createXmlSpec({
@@ -126,39 +141,11 @@ const formatterSpec = f.store(() =>
       syncers.xmlChild('external', 'optional'),
       syncers.maybe(syncers.xmlContent)
     ),
-    toleranceRules: pipe(
-      syncers.xmlChildren('tolerance'),
-      syncers.map(
-        syncers.object(
-          createXmlSpec({
-            name: pipe(
-              syncers.xmlAttribute('name', 'required'),
-              syncers.default(localized(''))
-            ),
-            pattern: pipe(
-              syncers.xmlAttribute('pattern', 'required', false),
-              syncers.default(localized(''))
-            ),
-            example: syncers.xmlAttribute('example', 'skip', false),
-          })
-        )
-      )
+    alternatives: pipe(
+      syncers.xmlChildren('alternative'),
+      syncers.map(syncers.object(createXmlSpec({ parts: formatParts() })))
     ),
-    parts: pipe(
-      syncers.xmlChildren('field'),
-      syncers.map(
-        pipe(
-          syncers.object(partSpec()),
-          syncer(normalizeFieldFormatterPart, (part) => ({
-            ...part,
-            placeholder:
-              part.type === 'regex'
-                ? localized(normalizeRegexString(part.placeholder))
-                : part.placeholder,
-          }))
-        )
-      )
-    ),
+    parts: formatParts(),
   })
 );
 

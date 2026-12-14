@@ -21,6 +21,15 @@ import {
   normalizeFieldFormatterPart,
 } from './spec';
 
+const emptyPart: FieldFormatterPart = {
+  type: 'constant',
+  size: 1,
+  placeholder: localized(''),
+  regexPlaceholder: undefined,
+  byYear: false,
+  autoIncrement: false,
+};
+
 export function FieldFormatterParts({
   fieldFormatter: [fieldFormatter, setFieldFormatter],
 }: {
@@ -28,14 +37,86 @@ export function FieldFormatterParts({
 }): JSX.Element {
   const isReadOnly = React.useContext(ReadOnlyContext);
 
-  const { parts } = fieldFormatter;
-
-  const setParts = (newParts: typeof parts): void =>
+  const { parts, alternatives, external, table } = fieldFormatter;
+  const formats: FieldFormatter['alternatives'] = [{ parts }, ...alternatives];
+  const automatic = (format: (typeof formats)[number]): boolean =>
+    format.parts.some((part) => part.autoIncrement || part.byYear);
+  const update = (next: typeof formats): void => {
+    // The format that generates numbers occupies the original XML field list.
+    const index = next.findIndex(automatic);
+    const ordered =
+      index > 0 ? [next[index], ...removeItem(next, index)] : next;
     setFieldFormatter({
       ...fieldFormatter,
-      parts: newParts,
+      parts: ordered[0].parts,
+      alternatives: ordered.slice(1),
     });
+  };
+  return (
+    <>
+      {formats.map((format, index) => (
+        <div
+          className="flex flex-col gap-2 border-t pt-2 first:border-0"
+          key={index}
+        >
+          {index === 0 && external !== undefined ? (
+            <strong>{formsText.catalogNumberNumericFormatter()}</strong>
+          ) : (
+            <FormatParts
+              table={table}
+              allowAutoNumber={
+                external === undefined &&
+                (index === 0 || !automatic(formats[0]))
+              }
+              value={[
+                format.parts,
+                (parts) =>
+                  update(
+                    parts.length === 0 && formats.length > 1
+                      ? removeItem(formats, index)
+                      : replaceItem(formats, index, { ...format, parts })
+                  ),
+              ]}
+            />
+          )}
+          {!isReadOnly &&
+            formats.length > 1 &&
+            (index !== 0 || external === undefined) && (
+              <Button.Small
+                className="self-start"
+                onClick={() => update(removeItem(formats, index))}
+              >
+                {resourcesText.removeFormat()}
+              </Button.Small>
+            )}
+        </div>
+      ))}
+      {!isReadOnly && (
+        <Button.Secondary
+          className="self-start"
+          disabled={formats.some(
+            (format, index) =>
+              (index > 0 || external === undefined) && format.parts.length === 0
+          )}
+          onClick={() => update([...formats, { parts: [emptyPart] }])}
+        >
+          {resourcesText.addFormat()}
+        </Button.Secondary>
+      )}
+    </>
+  );
+}
 
+function FormatParts({
+  value: [parts, setParts],
+  table,
+  allowAutoNumber,
+}: {
+  readonly value: GetSet<FieldFormatter['parts']>;
+  readonly table: SpecifyTable | undefined;
+  readonly allowAutoNumber: boolean;
+}): JSX.Element {
+  const isReadOnly = React.useContext(ReadOnlyContext);
   return (
     <>
       {parts.length === 0 ? undefined : (
@@ -63,7 +144,8 @@ export function FieldFormatterParts({
                   part,
                   (part): void => setParts(replaceItem(parts, index, part)),
                 ]}
-                table={fieldFormatter.table}
+                table={table}
+                allowAutoNumber={allowAutoNumber}
                 onRemove={(): void => setParts(removeItem(parts, index))}
               />
             ))}
@@ -73,19 +155,7 @@ export function FieldFormatterParts({
       {isReadOnly ? undefined : (
         <div className="flex gap-2 pt-2">
           <Button.Secondary
-            onClick={(): void =>
-              setParts([
-                ...parts,
-                {
-                  type: 'constant',
-                  size: 1,
-                  placeholder: localized(''),
-                  regexPlaceholder: undefined,
-                  byYear: false,
-                  autoIncrement: false,
-                },
-              ])
-            }
+            onClick={(): void => setParts([...parts, emptyPart])}
           >
             {resourcesText.addField()}
           </Button.Secondary>
@@ -97,10 +167,12 @@ export function FieldFormatterParts({
 
 function Part({
   part: [part, handleChange],
+  allowAutoNumber,
   onRemove: handleRemove,
   table,
 }: {
   readonly part: GetSet<FieldFormatterPart>;
+  readonly allowAutoNumber: boolean;
   readonly onRemove: () => void;
   readonly table: SpecifyTable | undefined;
 }): JSX.Element {
@@ -121,6 +193,8 @@ function Part({
             handleChange(
               normalizeFieldFormatterPart({
                 ...part,
+                autoIncrement: false,
+                byYear: false,
                 type: newType as keyof typeof fieldFormatterLocalization,
               })
             )
@@ -191,7 +265,10 @@ function Part({
           <Label.Inline>
             <Input.Checkbox
               checked={part.autoIncrement}
-              disabled={table?.getScopingRelationship() === undefined}
+              disabled={
+                !allowAutoNumber ||
+                table?.getScopingRelationship() === undefined
+              }
               isReadOnly={isReadOnly}
               onValueChange={(autoIncrement): void =>
                 handleChange({
@@ -206,6 +283,7 @@ function Part({
           <Label.Inline>
             <Input.Checkbox
               checked={part.byYear}
+              disabled={!allowAutoNumber}
               isReadOnly={isReadOnly}
               onValueChange={(byYear): void =>
                 handleChange({

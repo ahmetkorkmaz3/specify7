@@ -371,11 +371,9 @@ export function fieldFormatterToParser(
   field: Partial<LiteralField | Relationship>,
   formatter: UiFormatter
 ): Parser {
-  const { hasToleranceRules } = formatter;
-  const title = hasToleranceRules
-    ? resourcesText.requiredFormatWithTolerance({
-        format: formatter.placeholder,
-      })
+  const { hasAlternatives } = formatter;
+  const title = hasAlternatives
+    ? resourcesText.invalidFieldFormat()
     : formsText.requiredFormat({ format: formatter.placeholder });
 
   const autoNumberingConfig = userPreferences.get(
@@ -394,12 +392,12 @@ export function fieldFormatterToParser(
   const canAutoNumber = formatter.canAutonumber() && autoNumberingEnabled;
 
   return {
-    // A native pattern for the primary format would reject tolerated values.
-    pattern: hasToleranceRules ? undefined : formatter.regex,
+    // A native pattern for the primary format would reject other valid formats.
+    pattern: hasAlternatives ? undefined : formatter.regex,
     title,
     formatters: [
       stringGuard(
-        hasToleranceRules
+        hasAlternatives
           ? formatter.format.bind(formatter)
           : formatter.parse.bind(formatter)
       ),
@@ -413,7 +411,7 @@ export function fieldFormatterToParser(
       field.type === undefined
         ? undefined
         : parserFromType(field.type as ExtendedJavaType).type,
-    parser: hasToleranceRules
+    parser: hasAlternatives
       ? undefined
       : (value: unknown): string => formatter.canonicalize(value as RA<string>),
     value: canAutoNumber ? formatter.defaultValue : undefined,

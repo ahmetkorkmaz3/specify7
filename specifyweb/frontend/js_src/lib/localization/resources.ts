@@ -1357,30 +1357,17 @@ export const resourcesText = createDictionary({
     'hr-hr': '(neusklađeno)',
     nb: '(ikke-samsvarende)',
   },
-  requiredFormatWithTolerance: {
-    'en-us': 'Enter {format:string} or match a tolerance rule.',
-    'fr-fr':
-      'Saisissez {format:string} ou une valeur qui correspond à une règle de tolérance.',
+  invalidFieldFormat: {
+    'en-us': 'Enter a value in one of the accepted formats.',
+    'fr-fr': 'Saisissez une valeur dans un des formats acceptés.',
   },
-  toleratedFormats: {
-    'en-us': 'Tolerance rules',
-    'fr-fr': 'Règles de tolérance',
+  addFormat: {
+    'en-us': 'Add format',
+    'fr-fr': 'Ajouter un format',
   },
-  addToleranceRule: {
-    'en-us': 'Add tolerance rule',
-    'fr-fr': 'Ajouter une règle de tolérance',
-  },
-  saveToleranceRule: {
-    'en-us': 'Save rule',
-    'fr-fr': 'Enregistrer la règle',
-  },
-  duplicateToleranceRule: {
-    'en-us': 'A tolerance rule already has this name.',
-    'fr-fr': 'Une règle de tolérance porte déjà ce nom.',
-  },
-  invalidToleranceRegex: {
-    'en-us': 'Enter a valid regular expression.',
-    'fr-fr': 'Saisissez une expression régulière valide.',
+  removeFormat: {
+    'en-us': 'Remove format',
+    'fr-fr': 'Supprimer le format',
   },
   previewNextValue: {
     'en-us': 'Preview next value',
