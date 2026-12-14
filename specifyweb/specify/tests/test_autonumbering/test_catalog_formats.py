@@ -38,3 +38,15 @@ class CatalogFormats(TestCase):
         types.clear()
         resource.return_value = definitions(NUMERIC, PREFIXED)
         self.assertFalse(all_numeric_catnum_formats(collection))
+
+    @patch('specifyweb.specify.utils.uiformatters.get_app_resource')
+    def test_portal_declares_mixed_catalog_numbers_as_strings(self, resource):
+        from specifyweb.backend.stored_queries.web_portal_export import _portal_solr_type
+        collection = SimpleNamespace(catalognumformatname='test', cotypes=SimpleNamespace(all=lambda: []))
+        spec = SimpleNamespace(table=SimpleNamespace(name='CollectionObject'),
+                               get_field=lambda: SimpleNamespace(name='catalogNumber', is_relationship=False))
+        field = SimpleNamespace(fieldspec=spec, format_name='test')
+        resource.return_value = definitions(NUMERIC, PREFIXED)
+        self.assertEqual(_portal_solr_type(field, collection, None), 'string')
+        resource.return_value = definitions(NUMERIC)
+        self.assertEqual(_portal_solr_type(field, collection, None), 'pint')
