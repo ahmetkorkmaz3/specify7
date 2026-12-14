@@ -49,10 +49,14 @@ export function FieldFormattersList(): JSX.Element {
           undefined,
           'name'
         );
+        const newTitle = getUniqueName(
+          table.label,
+          currentItems.map((item) => item.title ?? '')
+        );
         return {
           isSystem: false,
           name: newName,
-          title: undefined,
+          title: newTitle,
           table,
           field: undefined,
           isDefault: currentItems.length === 0,
