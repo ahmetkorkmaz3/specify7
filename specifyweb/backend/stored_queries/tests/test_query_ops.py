@@ -74,4 +74,20 @@ class TestQueryOps(TestCase):
 
     def test_op_falseornull_basic(self):
         self.assert_op_sql(self.ops.op_falseornull, "", '"catalogNumber" = false OR "catalogNumber" IS NULL')
-    
+
+
+class TestCatalogAlternatives(TestCase):
+    def test_exact_alternative_wins_over_a_numeric_range(self):
+        from sqlalchemy import String
+        from specifyweb.specify.utils.uiformatters import CNNField, NumericField, SeparatorField, UIFormatter
+        primary = UIFormatter('CollectionObject', 'catalogNumber', [CNNField()], 'test')
+        other = primary._replace(fields=[
+            NumericField(2), SeparatorField(1, '-', False, False), NumericField(2),
+        ])
+        ops = QueryOps(primary._replace(alternatives=(other,)))
+        field = column('catalogNumber', String)
+        sql = str(ops.op_in(field, '10-20').compile(compile_kwargs={'literal_binds': True}))
+        self.assertIn("'10-20'", sql)
+        self.assertNotIn('BETWEEN', sql)
+        self.assertEqual(ops._parse_catalog_number_range('100-200'), ('000000100', '000000200'))
+        self.assertEqual(ops.format('1-2'), '01-02')

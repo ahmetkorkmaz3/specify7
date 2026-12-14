@@ -79,7 +79,8 @@ class QueryOps(namedtuple("QueryOps", "uiformatter")):
     def format(self, value):
         if self.uiformatter is not None:
             try:
-                value = self.uiformatter.canonicalize(self.uiformatter.parse(value))
+                selected, parts = self.uiformatter.parse_input(value)
+                value = selected.canonicalize(parts)
             except FormatMismatch:
                 # If the value doesn't match the formatter
                 # just use it as it literally appears.
@@ -269,6 +270,11 @@ class QueryOps(namedtuple("QueryOps", "uiformatter")):
         return tuple(sorted((start, end)))
 
     def _parse_catalog_number_range(self, value: str):
+        # A complete identifier such as 10-20 takes precedence over shorthand.
+        if self.uiformatter and any(
+            variant._match(value) is not None for variant in self.uiformatter.variants()
+        ):
+            return None
         if self._is_single_cnn_formatter():
             return self._parse_numeric_catalog_number_range(value)
         if self._is_year_numeric_catalog_number_formatter():
