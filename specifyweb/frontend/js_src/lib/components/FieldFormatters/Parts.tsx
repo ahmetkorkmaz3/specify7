@@ -9,6 +9,7 @@ import type { GetSet } from '../../utils/types';
 import { localized } from '../../utils/types';
 import { removeItem, replaceItem } from '../../utils/utils';
 import { Button } from '../Atoms/Button';
+import { className } from '../Atoms/className';
 import { Input, Label, Select } from '../Atoms/Form';
 import { icons } from '../Atoms/Icons';
 import { ReadOnlyContext } from '../Core/Contexts';
@@ -150,7 +151,7 @@ function FormatParts({
           </Button.Small>
           {handleRemove !== undefined && (
             <Button.Small
-              variant="text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950"
+              variant={className.dangerButton}
               onClick={handleRemove}
             >
               {resourcesText.removeFormat()}
