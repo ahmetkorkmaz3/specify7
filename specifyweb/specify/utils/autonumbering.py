@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from django.db.models import Value, Case, When
 
-from .uiformatters import UIFormatter, get_uiformatters
+from .uiformatters import FormatMismatch, UIFormatter, get_uiformatters
 from ..models_utils.lock_tables import LockDispatcher
 import logging
 from typing import MutableMapping, Callable
@@ -39,6 +39,27 @@ def autonumber_and_save(collection, user, obj) -> None:
             obj.save(collection=collection, user=user)
         else:
             obj.save()
+
+
+def validate_formatted_updates(collection, user, obj, changed_fields: set[str]) -> None:
+    is_collection_object = obj._meta.model_name == 'collectionobject'
+    if is_collection_object and 'collectionobjecttype' in changed_fields:
+        changed_fields = changed_fields | {'catalognumber'}
+
+    for formatter in get_uiformatters(collection, obj, user, changed_fields):
+        field_name = formatter.field_name.lower()
+        if not formatter.tolerance_rules and not (is_collection_object and field_name == 'catalognumber'):
+            continue
+        value = getattr(obj, field_name)
+        if value is None:
+            continue
+        parsed = formatter.parse_input(value)
+        if parsed is not None and formatter.needs_autonumber(parsed):
+            raise FormatMismatch(
+                "An auto-numbering placeholder can only be used on creation.",
+                value=repr(value),
+                formatter=formatter.value(),
+            )
 
 
 class AutonumberingLockDispatcher(LockDispatcher):

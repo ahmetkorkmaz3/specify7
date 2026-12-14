@@ -383,30 +383,27 @@ def new_field(node) -> Field:
         inc = node.attrib.get('inc', 'false') == 'true',
         by_year = node.attrib.get('byyear', 'false') == 'true')
 
-def get_uiformatters(collection, obj, user) -> list[UIFormatter]:
+def get_uiformatters(collection, obj, user, field_names: set[str] | None = None) -> list[UIFormatter]:
     tablename = obj.__class__.__name__
-    filters = dict(container__discipline=collection.discipline,
-                   container__name=tablename.lower(),
-                   format__isnull=False)
-
-    formatter_names = list(
-        Item.objects
-        .filter(**filters)
-        .exclude(container__name='collectionobject', name='catalognumber')
-        .values_list('format', flat=True)
-    )
-
-    logger.debug("formatters for %s: %s", tablename, formatter_names)
+    is_collection_object = tablename.lower() == 'collectionobject'
+    assignments = Item.objects.filter(
+        container__discipline=collection.discipline,
+        container__name=tablename.lower(),
+        format__isnull=False,
+    ).exclude(container__name='collectionobject', name='catalognumber')
+    if field_names is not None:
+        assignments = assignments.filter(name__in=field_names)
 
     uiformatters = [
-        f for f in
-        (get_uiformatter_by_name(collection, user, fn) for fn in formatter_names)
-        if f is not None
+        formatter._replace(model_name=tablename, field_name=field_name)
+        for field_name, format_name in assignments.values_list('name', 'format')
+        if (formatter := get_uiformatter_by_name(collection, user, format_name)) is not None
     ]
-    if tablename.lower() == 'collectionobject':
+    if is_collection_object and (field_names is None or 'catalognumber' in field_names):
         cat_num_format = getattr(getattr(obj, 'collectionobjecttype', None), 'catalognumberformatname', None)
         cat_num_formatter = get_catalognumber_format(collection, cat_num_format, user)
-        if cat_num_formatter: uiformatters.append(cat_num_formatter)
+        if cat_num_formatter is not None:
+            uiformatters.append(cat_num_formatter)
 
     logger.debug("uiformatters for %s: %s", tablename, uiformatters)
     return uiformatters
@@ -420,29 +417,34 @@ def get_uiformatter(
 ) -> UIFormatter | None:
 
     if tablename.lower() == "collectionobject" and fieldname.lower() == "catalognumber":
-        return (
+        formatter = (
             get_uiformatter_by_name(collection, user, format_name)
             if format_name is not None
             else get_catalognumber_format(collection, None, user)
         )
-
-    try:
-        field_format = Item.objects.get(
-            container__discipline=collection.discipline,
-            container__name=tablename.lower(),
-            name=fieldname.lower(),
-            format__isnull=False).format
-    except ObjectDoesNotExist:
-        return None
     else:
-        return get_uiformatter_by_name(collection, None, field_format)
+        try:
+            field_format = Item.objects.get(
+                container__discipline=collection.discipline,
+                container__name=tablename.lower(),
+                name=fieldname.lower(),
+                format__isnull=False).format
+        except ObjectDoesNotExist:
+            return None
+        formatter = get_uiformatter_by_name(collection, user, field_format)
+
+    return (
+        formatter._replace(model_name=tablename, field_name=fieldname)
+        if formatter is not None else None
+    )
 
 def get_catalognumber_format(
     collection, format_name: str | None, user
 ) -> UIFormatter | None:
-    if format_name:
-        formatter = get_uiformatter_by_name(collection, user, format_name)
-        if formatter:
-            return formatter
-
-    return get_uiformatter_by_name(collection, user, collection.catalognumformatname)
+    formatter = get_uiformatter_by_name(collection, user, format_name) if format_name else None
+    if formatter is None:
+        formatter = get_uiformatter_by_name(collection, user, collection.catalognumformatname)
+    return (
+        formatter._replace(model_name='CollectionObject', field_name='CatalogNumber')
+        if formatter is not None else None
+    )

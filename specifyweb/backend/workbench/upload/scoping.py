@@ -135,8 +135,6 @@ def extend_columnoptions(
         ui_formatter.autonumber_placeholder()
         if ui_formatter is not None
         and ui_formatter.tolerance_rules
-        and tablename.lower() == 'collectionobject'
-        and fieldname.lower() == 'catalognumber'
         else None
     )
 

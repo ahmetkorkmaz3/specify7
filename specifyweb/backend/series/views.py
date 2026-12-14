@@ -5,11 +5,12 @@
 import json
 
 from django import http
+from django.core.exceptions import FieldDoesNotExist
+from django.db.models import CharField, TextField
 from django.views.decorators.http import require_GET, require_POST
 
-from specifyweb.backend.permissions.permissions import enforce
+from specifyweb.backend.permissions.permissions import check_field_permissions, check_table_permissions
 from specifyweb.specify.api.crud import get_model
-from specifyweb.specify.models import Collectionobject
 from specifyweb.specify.utils.uiformatters import (
     AutonumberOverflowException,
     FormatMismatch,
@@ -20,18 +21,32 @@ from specifyweb.specify.views import login_maybe_required, openapi
 
 @login_maybe_required
 @require_GET
-def next_catalog_number(request: http.HttpRequest):
+def next_autonumber(request: http.HttpRequest, catalog_number_only=False):
     collection = request.specify_collection
-    enforce(collection, request.specify_user_agent, ['/table/collectionobject'], 'read')
     formatter = get_uiformatter_by_name(collection, request.specify_user, request.GET.get('formatter', ''))
-    if (formatter is None or formatter.model_name.lower() != 'collectionobject'
-            or formatter.field_name.lower() != 'catalognumber'):
+    if formatter is None:
+        return http.JsonResponse({'value': None})
+    table_name = formatter.model_name.lower()
+    field_name = formatter.field_name.lower()
+    if catalog_number_only and (table_name, field_name) != ('collectionobject', 'catalognumber'):
         return http.JsonResponse({'value': None})
 
+    model = get_model(table_name)
+    if model is None:
+        return http.JsonResponse({'value': None})
+    try:
+        field = model._meta.get_field(field_name)
+    except FieldDoesNotExist:
+        return http.JsonResponse({'value': None})
+    if not isinstance(field, (CharField, TextField)):
+        return http.JsonResponse({'value': None})
+
+    check_table_permissions(collection, request.specify_user_agent, model, 'read')
+    check_field_permissions(collection, request.specify_user_agent, model, [field_name], 'read')
     try:
         parts = formatter.parse(request.GET.get('placeholder', ''))
         value = (
-            formatter.autonumber_now(collection, Collectionobject, parts)
+            formatter.autonumber_now(collection, model, parts)
             if formatter.needs_autonumber(parts) else None
         )
     except (FormatMismatch, AutonumberOverflowException):

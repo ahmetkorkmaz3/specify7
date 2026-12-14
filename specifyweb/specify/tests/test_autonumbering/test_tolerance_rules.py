@@ -8,7 +8,7 @@ from specifyweb.backend.workbench.upload.upload_result import ParseFailures, Upl
 from specifyweb.backend.workbench.upload.upload_table import UploadTable
 from specifyweb.specify.api.crud import post_resource, put_resource
 from specifyweb.specify.api.serializers import uri_for_model
-from specifyweb.specify.models import Collectionobject
+from specifyweb.specify.models import Accession, Collectionobject, Splocalecontainer, Splocalecontaineritem
 from specifyweb.specify.tests.test_api import ApiTests
 from specifyweb.specify.utils.uiformatters import FormatMismatch, get_catalognumber_format
 
@@ -126,3 +126,66 @@ class TestCatalogNumberTolerance(ApiTests):
             })
             self.assertEqual(response.json(), {"value": "MNHN-IC-000000001"})
         self.assertEqual(self.create_object("MNHN-IC-#########").catalognumber, "MNHN-IC-000000001")
+
+
+class TestFieldFormatTolerance(ApiTests):
+    def setUp(self):
+        super().setUp()
+        container = Splocalecontainer.objects.create(
+            discipline=self.discipline, schematype=0, name="accession",
+        )
+        for name in ("accessionnumber", "text1"):
+            Splocalecontaineritem.objects.create(container=container, name=name, format="AccDemo")
+        resource = patch(
+            "specifyweb.specify.utils.uiformatters.get_app_resource",
+            return_value=("""
+                <formats>
+                  <format name="AccDemo" class="Accession" fieldName="accessionNumber">
+                    <field type="constant" size="4" value="ACC-"/>
+                    <field type="numeric" size="3" inc="true"/>
+                    <tolerance name="Legacy" pattern="OLD-[0-9]{3}"/>
+                  </format>
+                </formats>
+            """, "text/xml", None),
+        )
+        resource.start()
+        self.addCleanup(resource.stop)
+        Accession.objects.create(division=self.division, accessionnumber="ACC-500", text1="ACC-020")
+
+    def test_preview_and_create_use_independent_sequences_per_field(self):
+        self.client.force_login(self.specifyuser)
+        response = self.client.get("/series/next_autonumber/", {
+            "formatter": "AccDemo", "placeholder": "ACC-###",
+        })
+        self.assertEqual(response.json(), {"value": "ACC-501"})
+        obj = post_resource(self.collection, self.agent, "accession", {
+            "division": uri_for_model("division", self.division.id),
+            "accessionnumber": "ACC-###", "text1": "ACC-###",
+        })
+        self.assertEqual((obj.accessionnumber, obj.text1), ("ACC-501", "ACC-021"))
+
+    def test_reused_formatter_validates_the_edited_field(self):
+        obj = post_resource(self.collection, self.agent, "accession", {
+            "division": uri_for_model("division", self.division.id),
+            "accessionnumber": "OLD-007", "text1": "OLD-008",
+        })
+        edited = put_resource(self.collection, self.agent, "accession", obj.id, obj.version, {
+            "text1": "OLD-009",
+        })
+        self.assertEqual((edited.accessionnumber, edited.text1), ("OLD-007", "OLD-009"))
+        for value in ("OLD-09", "ACC-###"):
+            with self.assertRaises(FormatMismatch):
+                put_resource(self.collection, self.agent, "accession", obj.id, edited.version, {
+                    "text1": value,
+                })
+
+    def test_workbench_generates_a_blank_and_preserves_a_legacy_value(self):
+        plan = UploadTable(
+            name="Accession",
+            wbcols={"accessionnumber": parse_column_options("Number"), "text1": parse_column_options("Code")},
+            static={}, toOne={}, toMany={},
+        )
+        results = do_upload(self.collection, [{"Number": "", "Code": "OLD-007"}], plan, self.agent.id)
+        self.assertIsInstance(results[0].record_result, Uploaded)
+        obj = Accession.objects.get(id=results[0].record_result.get_id())
+        self.assertEqual((obj.accessionnumber, obj.text1), ("ACC-501", "OLD-007"))
