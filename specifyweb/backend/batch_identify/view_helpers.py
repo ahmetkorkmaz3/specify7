@@ -6,6 +6,7 @@ from django.db.models import IntegerField, Prefetch, Q
 from django.db.models.functions import Cast
 
 from specifyweb.specify.models import Collectionobject, Determination
+from specifyweb.specify.utils.uiformatters import FormatMismatch, catalog_formats
 
 _YEAR_CATALOG_NUMBER_DELIMITERS = '-/|._:; *$%#@'
 _YEAR_CATALOG_NUMBER_DELIMITER_CLASS = re.escape(_YEAR_CATALOG_NUMBER_DELIMITERS)
@@ -51,6 +52,68 @@ def _tokenize_catalog_entry(entry: str) -> list[CatalogToken]:
         tokens.append(int(''.join(current_number)))
 
     return tokens
+
+def resolve_catalog_entries(collection, user, entries: list[str]):
+    """Resolve identifiers before the range parser can discard their prefixes."""
+    entries = list(dict.fromkeys(entry.strip() for entry in entries if entry.strip()))
+    if not entries:
+        raise ValueError('Provide at least one catalog number.')
+    formats = catalog_formats(collection, user)
+    # Check whole lines first so embedded delimiters in real identifiers
+    # survive. A pasted list can also contain several identifiers per line.
+    tokens = {entry: re.split(r'[,;]+|(?<!-)\s+(?!-)', entry) for entry in entries}
+    terms = set(entries).union(*tokens.values())
+    candidates = {}
+    formatted = set()
+    for entry in terms:
+        if not entry or entry.isdigit():
+            continue
+        for type_id, formatter in formats.items():
+            if formatter is None:
+                continue
+            try:
+                variant, parts = formatter.parse_input(entry)
+            except FormatMismatch:
+                continue
+            if variant.needs_autonumber(parts):
+                continue
+            formatted.add(entry)
+            normalized = variant.canonicalize(parts)
+            if normalized != entry:
+                candidates.setdefault((normalized.casefold(), type_id), []).append(entry)
+
+    # Fetch candidates in one lookup. Exact stored identifiers always win.
+    raw = {term.casefold() for term in terms if term and not term.isdigit()}
+    rows = Collectionobject.objects.filter(
+        collectionmemberid=collection.id,
+        catalognumber__in=raw.union(number for number, _ in candidates),
+    ).values_list('id', 'catalognumber', 'collectionobjecttype_id')
+    exact, expanded = {}, {}
+    for pk, number, cot in rows:
+        key = number.casefold()
+        exact.setdefault(key, set()).add(pk)
+        for term in candidates.get((key, cot if cot in formats else None), []):
+            expanded.setdefault(term, set()).add(pk)
+
+    ranges, missing, matches = [], [], set()
+    mixed = any(fmt and fmt.alternatives for fmt in formats.values())
+    for line, parts in tokens.items():
+        if line.casefold() in exact or line in formatted:
+            parts = [line]
+        for entry in parts:
+            if not entry:
+                continue
+            ids = exact.get(entry.casefold()) or expanded.get(entry)
+            if ids:
+                matches.update(ids)
+            elif (entry in formatted or not any(c.isdigit() for c in entry)
+                  or (mixed and any(c.isalpha() for c in entry))):
+                missing.append(entry)
+            else:
+                ranges.append(entry)
+    numeric, years = parse_catalog_number_requests(ranges) if ranges else ([], {})
+    return numeric, years, matches, missing
+
 
 def parse_catalog_number_requests(
     entries: Iterable[str],
@@ -259,6 +322,7 @@ def fetch_collection_objects_by_catalog_requests(
     year_based_ranges: dict[int, list[YearBasedCatalogRange]],
     include_current_determinations: bool = True,
     max_results: int | None = None,
+    exact_ids: set[int] | None = None,
 ) -> list[Collectionobject]:
     queryset = (
         Collectionobject.objects.filter(collectionmemberid=collection_id)
@@ -284,6 +348,8 @@ def fetch_collection_objects_by_catalog_requests(
         )
 
     collection_objects_by_id: dict[int, Collectionobject] = {}
+    if exact_ids:
+        collection_objects_by_id.update((obj.id, obj) for obj in queryset.filter(id__in=exact_ids))
     if len(numeric_ranges) > 0:
         numeric_queryset = (
             queryset.annotate(catalog_number_int=Cast('catalognumber', IntegerField()))

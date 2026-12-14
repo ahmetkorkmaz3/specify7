@@ -20,7 +20,7 @@ export const batchIdentifyText = createDictionary({
   },
   instructions: {
     'en-us':
-      'Enter catalog numbers using any non-numeric delimiters (commas, spaces, text prefixes, etc.). Use a dash to declare numeric ranges like 0001 - 0150.',
+      'Enter complete catalog numbers, including prefixes, one per line or separated by commas. Use a spaced dash for numeric ranges like 0001 - 0150.',
     'de-ch':
       'Geben Sie Katalognummern mit beliebigen nicht-numerischen Trennzeichen (Kommas, Leerzeichen, Textpräfixe usw.) ein. Verwenden Sie einen Bindestrich, um numerische Bereiche wie 0001–0150 anzugeben.',
     'es-es':
