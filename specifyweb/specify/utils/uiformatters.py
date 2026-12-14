@@ -90,18 +90,29 @@ class UIFormatter(NamedTuple):
     alternatives: tuple["UIFormatter", ...] = ()
     input_template: str | None = None
 
-    def parse_regexp(self) -> str:
-        regexp = ''.join(
-            f'(?P<part{i}>{field.wild_or_value_regexp()})'
-            for i, field in enumerate(self.fields)
-        )
-        return '^%s$' % regexp
+    def parse_regexp(self, *, abbreviated=False) -> str:
+        patterns = []
+        for i, field in enumerate(self.fields):
+            pattern = field.wild_or_value_regexp()
+            if abbreviated and isinstance(field, NumericField):
+                # Do not guess where adjacent variable-width digits split.
+                neighbors = self.fields[max(0, i - 1):i] + self.fields[i + 1:i + 2]
+                if all(isinstance(n, (ConstantField, SeparatorField, AlphaField, YearField)) for n in neighbors):
+                    pattern = f'{pattern}|[0-9]{{1,{field.size}}}'
+            patterns.append(f'(?P<part{i}>{pattern})')
+        return '^' + ''.join(patterns) + '$'
 
-    def _match(self, value: str) -> Sequence[str] | None:
-        match = re.fullmatch(self.parse_regexp(), value) if isinstance(value, str) else None
+    def _match(self, value: str, *, abbreviated=False) -> Sequence[str] | None:
+        if not isinstance(value, str):
+            return None
+        match = re.fullmatch(self.parse_regexp(abbreviated=abbreviated), value)
         if match is None:
             return None
-        return tuple(match[f'part{i}'] for i in range(len(self.fields)))
+        return tuple(
+            match[f'part{i}'].zfill(field.size) if abbreviated and isinstance(field, NumericField)
+            else match[f'part{i}']
+            for i, field in enumerate(self.fields)
+        )
 
     def parse(self, value: str) -> Sequence[str]:
         parts = self._match(value)
@@ -129,33 +140,12 @@ class UIFormatter(NamedTuple):
 
         # Prefer any exact alternative to expanding abbreviated numeric parts.
         for variant in self.variants():
-            parts = variant._padded_match(value)
+            parts = variant._match(value, abbreviated=True)
             if parts is not None:
                 return variant, parts
         if not self.alternatives:
             return self, self.parse(value)
         raise FormatMismatch("No matching format", value=repr(value), formatter=self.format_name)
-
-    def _padded_match(self, value: str) -> Sequence[str] | None:
-        if not isinstance(value, str) or not any(isinstance(f, NumericField) for f in self.fields):
-            return None
-        # Do not guess where to split adjacent variable-width digits.
-        patterns = []
-        for i, field in enumerate(self.fields):
-            pattern = field.wild_or_value_regexp()
-            if isinstance(field, NumericField):
-                neighbors = self.fields[max(0, i - 1):i] + self.fields[i + 1:i + 2]
-                if all(isinstance(n, (ConstantField, SeparatorField, AlphaField, YearField)) for n in neighbors):
-                    pattern = f'{pattern}|[0-9]{{1,{field.size}}}'
-            patterns.append(f'(?P<part{i}>{pattern})')
-        match = re.fullmatch(''.join(patterns), value)
-        if match is None:
-            return None
-        normalized = ''.join(
-            part.zfill(field.size) if isinstance(field, NumericField) else part
-            for field, part in zip(self.fields, (match[f'part{i}'] for i in range(len(self.fields))))
-        )
-        return self._match(normalized)
 
     def value(self) -> str:
         return ''.join(f.value or '' for f in self.fields)
@@ -554,7 +544,7 @@ def catalog_search_values(formatter: UIFormatter | None, term: str) -> set[str]:
     if formatter is None:
         return values
     for variant in formatter.variants():
-        parts = variant._match(term) or variant._padded_match(term)
+        parts = variant._match(term) or variant._match(term, abbreviated=True)
         if parts and not variant.needs_autonumber(parts):
             values.add(variant.canonicalize(parts))
         if not term.isascii() or not term.isdigit():
