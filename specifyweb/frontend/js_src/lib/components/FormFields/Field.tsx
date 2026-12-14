@@ -2,7 +2,6 @@ import React from 'react';
 
 import { useResourceValue } from '../../hooks/useResourceValue';
 import { commonText } from '../../localization/common';
-import { resourcesText } from '../../localization/resources';
 import { ajax } from '../../utils/ajax';
 import type { Parser } from '../../utils/parser/definitions';
 import { getValidationAttributes } from '../../utils/parser/definitions';
@@ -218,21 +217,8 @@ function Field({
   const { placeholder: parserPlaceholder, ...restValidationAttributes } =
     validationAttributes;
 
-  const formatter = isCatNumberField
-    ? field?.getUiFormatter(resource)
-    : undefined;
-  const hasToleranceRules = (formatter?.toleranceRules.length ?? 0) > 0;
-  const toleranceRule =
-    typeof value === 'string' &&
-    hasToleranceRules &&
-    formatter?.parse(value) === undefined
-      ? formatter?.findToleranceRule(value)
-      : undefined;
-  const toleranceId = React.useId();
-
-  const input = (
+  return (
     <Input.Generic
-      aria-describedby={toleranceRule === undefined ? undefined : toleranceId}
       forwardRef={validationRef}
       key={parser.title}
       max={Number.MAX_SAFE_INTEGER}
@@ -263,18 +249,6 @@ function Field({
         updateValue(input.value, event.type === 'paste');
       }}
     />
-  );
-  return hasToleranceRules ? (
-    <div className="flex min-w-0 flex-col gap-1">
-      {input}
-      {toleranceRule !== undefined && (
-        <span className="text-sm" id={toleranceId}>
-          {resourcesText.acceptedByToleranceRule({ name: toleranceRule.name })}
-        </span>
-      )}
-    </div>
-  ) : (
-    input
   );
 }
 

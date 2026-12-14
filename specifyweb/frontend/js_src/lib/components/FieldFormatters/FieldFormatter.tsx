@@ -9,7 +9,7 @@ import {
   getValidationAttributes,
 } from '../../utils/parser/definitions';
 import type { GetSet, RA } from '../../utils/types';
-import { ErrorMessage, H3 } from '../Atoms';
+import { ErrorMessage } from '../Atoms';
 import { Button } from '../Atoms/Button';
 import { className } from '../Atoms/className';
 import { Input, Label } from '../Atoms/Form';
@@ -35,25 +35,23 @@ export function FieldFormatterElement({
   readonly item: GetSet<FieldFormatter>;
 }): JSX.Element {
   const [fieldFormatter] = item;
-  const isCatalogNumber =
-    fieldFormatter.table?.name === 'CollectionObject' &&
-    fieldFormatter.field?.name === 'catalogNumber';
+  const canEditParts =
+    fieldFormatter.external === undefined && fieldFormatter.table !== undefined;
+  const canEditTolerance =
+    fieldFormatter.field !== undefined &&
+    (canEditParts ||
+      (fieldFormatter.external !== undefined &&
+        parseJavaClassName(fieldFormatter.external) ===
+          'CatalogNumberUIFieldFormatter'));
   return (
     <>
       <FieldPicker fieldFormatter={item} />
-      {fieldFormatter.external === undefined &&
-      typeof fieldFormatter.table === 'object' ? (
-        <>
-          {isCatalogNumber && <H3>{resourcesText.primaryFormat()}</H3>}
-          <FieldFormatterParts fieldFormatter={item} />
-        </>
+      {canEditParts ? (
+        <FieldFormatterParts fieldFormatter={item} />
       ) : (
         <ErrorMessage>{resourcesText.editorNotAvailable()}</ErrorMessage>
       )}
-      {isCatalogNumber &&
-        (fieldFormatter.external === undefined ||
-          parseJavaClassName(fieldFormatter.external) ===
-            'CatalogNumberUIFieldFormatter') && <ToleranceRules item={item} />}
+      {canEditTolerance && <ToleranceRules item={item} />}
       <FieldFormatterPreview fieldFormatter={fieldFormatter} />
     </>
   );
@@ -130,24 +128,24 @@ function FieldFormatterPreview({
       ),
     [fieldFormatter, resolvedFormatter]
   );
-  const catalogNumberPlaceholder =
-    fieldFormatter.table?.name === 'CollectionObject' &&
-    fieldFormatter.field?.name === 'catalogNumber' &&
+  const autonumberPlaceholder =
+    fieldFormatter.field !== undefined &&
     resolvedFormatter?.canAutonumber() === true
       ? resolvedFormatter.defaultValue
       : undefined;
   return typeof fieldFormatter.table === 'object' &&
     hasTablePermission(fieldFormatter.table.name, 'read') ? (
     <>
-      {catalogNumberPlaceholder !== undefined && (
-        <NextCatalogNumberPreview
+      {autonumberPlaceholder !== undefined && (
+        <NextValuePreview
           key={JSON.stringify([
             fieldFormatter.name,
-            catalogNumberPlaceholder,
+            fieldFormatter.field?.name,
+            autonumberPlaceholder,
             fieldFormatter.parts,
           ])}
           formatterName={fieldFormatter.name}
-          placeholder={catalogNumberPlaceholder}
+          placeholder={autonumberPlaceholder}
         />
       )}
       <FieldFormatterPreviewField
@@ -162,7 +160,7 @@ function FieldFormatterPreview({
   ) : null;
 }
 
-function NextCatalogNumberPreview({
+function NextValuePreview({
   formatterName,
   placeholder,
 }: {
@@ -183,7 +181,7 @@ function NextCatalogNumberPreview({
             placeholder,
           });
           ajax<{ readonly value: string | null }>(
-            `/series/next_catalog_number/?${query.toString()}`,
+            `/series/next_autonumber/?${query.toString()}`,
             {
               headers: { Accept: 'application/json' },
               cache: 'no-store',
@@ -195,13 +193,13 @@ function NextCatalogNumberPreview({
             .catch(() => setValue(null));
         }}
       >
-        {resourcesText.previewNextCatalogNumber()}
+        {resourcesText.previewNextValue()}
       </Button.Small>
       <span aria-live="polite">
         {isLoading ? (
           commonText.loading()
         ) : value === null ? (
-          resourcesText.nextCatalogNumberUnavailable()
+          resourcesText.nextValueUnavailable()
         ) : value === undefined ? undefined : (
           <code>{value}</code>
         )}
@@ -224,25 +222,8 @@ function formatterToPreview(
   const value = String(resource.get(field.name) ?? '');
   if (value.length === 0) return resolvedFormatter.defaultValue;
 
-  const status = formatStatus(resolvedFormatter, value);
   const formatted = resolvedFormatter.format(value);
-  return status === undefined
-    ? (formatted ?? value)
-    : `${formatted ?? value} · ${status}`;
-}
-
-function formatStatus(
-  formatter: UiFormatter,
-  value: string
-): string | undefined {
-  if (formatter.parse(value) !== undefined)
-    return formatter.toleranceRules.length > 0
-      ? resourcesText.primaryFormat()
-      : undefined;
-  const rule = formatter.findToleranceRule(value);
-  return rule === undefined
-    ? resourcesText.nonConformingInline()
-    : resourcesText.acceptedByToleranceRule({ name: rule.name });
+  return formatted ?? `${value} ${resourcesText.nonConformingInline()}`;
 }
 
 function FieldFormatterPreviewField({
@@ -274,9 +255,11 @@ function FieldFormatterPreviewField({
           required={false}
         />
       </Label.Block>
-      <p aria-live="polite">
-        {value === '' ? undefined : formatStatus(resolvedFormatter, value)}
-      </p>
+      <div aria-live="polite">
+        {value !== '' && resolvedFormatter.format(value) === undefined && (
+          <ErrorMessage>{resourcesText.nonConformingInline()}</ErrorMessage>
+        )}
+      </div>
     </div>
   );
 }

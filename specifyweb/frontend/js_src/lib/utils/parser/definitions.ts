@@ -371,7 +371,7 @@ export function fieldFormatterToParser(
   field: Partial<LiteralField | Relationship>,
   formatter: UiFormatter
 ): Parser {
-  const hasToleranceRules = formatter.toleranceRules.length > 0;
+  const { hasToleranceRules } = formatter;
   const title = hasToleranceRules
     ? resourcesText.requiredFormatWithTolerance({
         format: formatter.placeholder,

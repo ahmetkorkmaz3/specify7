@@ -9,7 +9,6 @@ import { Button } from '../Atoms/Button';
 import { className } from '../Atoms/className';
 import { Input, Label } from '../Atoms/Form';
 import { ReadOnlyContext } from '../Core/Contexts';
-import { resolveFieldFormatter } from '.';
 import type { FieldFormatter, ToleranceRule } from './spec';
 import { compileTolerancePattern } from './tolerance';
 
@@ -30,27 +29,18 @@ export function ToleranceRules({
     readonly rule: ToleranceRule;
   }>();
   const { toleranceRules } = formatter;
-  const resolved = React.useMemo(
-    () => resolveFieldFormatter(formatter, 0),
-    [formatter]
-  );
   const draft = editing?.rule;
   const draftName = draft?.name.trim() ?? '';
   const pattern = compileTolerancePattern(draft?.pattern);
-  const example = draft?.example ?? '';
   const isDuplicate = toleranceRules.some(
     (rule, index) =>
       index !== editing?.index &&
       rule.name.trim().toLowerCase() === draftName.toLowerCase()
   );
-  const badExample = example !== '' && pattern?.test(example) === false;
-  const overlapsPrimary =
-    example !== '' && resolved?.parse(example) !== undefined;
 
   return (
     <section className="flex flex-col gap-2 rounded border p-3">
       <H3>{resourcesText.toleratedFormats()}</H3>
-      <p>{resourcesText.toleranceRuleDescription()}</p>
       {toleranceRules.length > 0 && (
         <ul className="flex flex-col gap-2">
           {toleranceRules.map((rule, index) => (
@@ -61,7 +51,6 @@ export function ToleranceRules({
             >
               <strong>{rule.name}</strong>
               <code className="min-w-0 flex-1 break-all">{rule.pattern}</code>
-              {rule.example}
               {isReadOnly || (
                 <>
                   <Button.Icon
@@ -118,21 +107,6 @@ export function ToleranceRules({
               }
             />
           </Label.Block>
-          <Label.Block>
-            {resourcesText.toleranceRuleExample()}
-            <Input.Text
-              value={example}
-              onValueChange={(example): void =>
-                setEditing({
-                  ...editing,
-                  rule: {
-                    ...editing.rule,
-                    example: example === '' ? undefined : example,
-                  },
-                })
-              }
-            />
-          </Label.Block>
           {isDuplicate && (
             <ErrorMessage>
               {resourcesText.duplicateToleranceRule()}
@@ -141,21 +115,10 @@ export function ToleranceRules({
           {editing.rule.pattern !== '' && pattern === undefined && (
             <ErrorMessage>{resourcesText.invalidToleranceRegex()}</ErrorMessage>
           )}
-          {badExample && (
-            <ErrorMessage>
-              {resourcesText.invalidToleranceExample()}
-            </ErrorMessage>
-          )}
-          {overlapsPrimary && (
-            <p>{resourcesText.toleranceExampleMatchesPrimary()}</p>
-          )}
           <div className="flex gap-2">
             <Button.Save
               disabled={
-                draftName === '' ||
-                isDuplicate ||
-                pattern === undefined ||
-                badExample
+                draftName === '' || isDuplicate || pattern === undefined
               }
               onClick={(): void => {
                 const rule = { ...editing.rule, name: localized(draftName) };

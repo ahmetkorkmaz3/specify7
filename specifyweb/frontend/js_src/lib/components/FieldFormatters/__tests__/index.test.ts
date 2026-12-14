@@ -83,12 +83,39 @@ test('catalog numbers use the primary format first, then whole tolerance rules',
     isValid: true,
     parsed: 'MNHN-AC-0412',
   });
-  expect(formatter.findToleranceRule('MNHN-IC-0412')?.name).toBe(
-    'Legacy series'
-  );
+  expect(formatter.format('MNHN-IC-0412')).toBe('MNHN-IC-0412');
   expect(formatter.format('MNHN-MNHN-0412')).toBe('MNHN-MNHN-0412');
   expect(formatter.format('MNHN-IC-0412\n')).toBeUndefined();
   expect(parseValue(parser, undefined, 'MNHN-AC-41')).toMatchObject({
+    isValid: false,
+  });
+});
+
+test('the accession number field accepts whole matches from its tolerance rules', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats>
+      <format name="AccessionDemo" system="false"
+              class="edu.ku.brc.specify.datamodel.Accession" fieldname="accessionNumber">
+        <field type="constant" size="4" value="ACC-"/>
+        <field type="numeric" size="3" inc="true"/>
+        <tolerance name="Legacy accession numbers" pattern="OLD-[0-9]{3}"/>
+      </format>
+    </formats>`,
+    'text/xml'
+  );
+  const [definition] = xmlToSpec(
+    xml.documentElement,
+    fieldFormattersSpec()
+  ).fieldFormatters;
+  const formatter = resolveFieldFormatter(definition, 0)!;
+  const parser = fieldFormatterToParser(definition.field!, formatter);
+
+  expect(parser.value).toBe('ACC-###');
+  expect(parseValue(parser, undefined, 'OLD-007')).toMatchObject({
+    isValid: true,
+    parsed: 'OLD-007',
+  });
+  expect(parseValue(parser, undefined, 'prefix-OLD-007')).toMatchObject({
     isValid: false,
   });
 });

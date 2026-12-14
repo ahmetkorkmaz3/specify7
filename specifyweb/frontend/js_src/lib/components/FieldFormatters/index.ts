@@ -109,7 +109,7 @@ export function resolveFieldFormatter(
 
 /* eslint-disable functional/no-class */
 export class UiFormatter {
-  readonly #toleranceRules: RA<ToleranceRule>;
+  readonly #tolerancePatterns: RA<RegExp>;
 
   public constructor(
     public readonly isSystem: boolean,
@@ -122,11 +122,15 @@ export class UiFormatter {
     public readonly originalIndex = 0,
     toleranceRules: RA<ToleranceRule> = []
   ) {
-    this.#toleranceRules = toleranceRules;
+    this.#tolerancePatterns = filterArray(
+      toleranceRules.map(({ name, pattern }) =>
+        name.trim() === '' ? undefined : compileTolerancePattern(pattern)
+      )
+    );
   }
 
-  public get toleranceRules(): RA<ToleranceRule> {
-    return this.#toleranceRules;
+  public get hasToleranceRules(): boolean {
+    return this.#tolerancePatterns.length > 0;
   }
 
   public get defaultValue(): string {
@@ -176,16 +180,10 @@ export class UiFormatter {
   public format(value: string): LocalizedString | undefined {
     const parsed = this.parse(value);
     if (parsed !== undefined) return this.canonicalize(parsed);
-    return this.findToleranceRule(value) === undefined
-      ? undefined
-      : localized(value);
-  }
-
-  public findToleranceRule(value: string): ToleranceRule | undefined {
-    return this.toleranceRules.find(
-      ({ name, pattern }) =>
-        Boolean(name?.trim()) && compileTolerancePattern(pattern)?.test(value)
+    const tolerated = this.#tolerancePatterns.some((pattern) =>
+      pattern.test(value)
     );
+    return tolerated ? localized(value) : undefined;
   }
 
   public canonicalize(values: RA<string>): LocalizedString {
