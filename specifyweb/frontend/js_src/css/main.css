@@ -223,6 +223,25 @@
     @apply bg-brand-300 dark:bg-brand-400 rounded;
   }
 
+  .segmented-field {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 16rem) {
+    .segmented-field > :is(input, select, button, span) {
+      @apply text-sm;
+    }
+
+    .segmented-field > input {
+      @apply !px-1;
+    }
+
+    .segmented-field > select {
+      @apply !pl-1 !pr-4;
+      background-size: 1rem;
+    }
+  }
+
   /* Keep columns aligned across formats, including those with regex inputs. */
   .formatter-parts {
     container-type: inline-size;

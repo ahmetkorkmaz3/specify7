@@ -122,6 +122,28 @@ test('the accession number field accepts whole matches from alternative formats'
   });
 });
 
+test('fixed segments and regex capture groups stay separate from editable values', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats><format name="Code" system="false" class="Accession" fieldName="text1">
+      <field type="constant" size="2" value="A-"/>
+      <field type="regex" size="2" value="(AB|CD)"/>
+      <field type="separator" size="1" value="/"/>
+      <field type="alphanumeric" size="2" value="AA"/>
+      <field type="constant" size="2" value="-Z"/>
+    </format></formats>`,
+    'text/xml'
+  );
+  const [definition] = xmlToSpec(
+    xml.documentElement,
+    fieldFormattersSpec()
+  ).fieldFormatters;
+  const [format] = resolveFieldFormatter(definition, 0)!.fieldFormats(true);
+  expect(format.literals).toEqual(['A-', '/', '-Z']);
+  expect(format.split('A-CD/X2-Z')).toEqual(['CD', 'X2']);
+  expect(format.slots[1].acceptsPartial('X2')).toBe(true);
+  expect(format.slots[1].acceptsPartial('X!')).toBe(false);
+});
+
 test('field formatters are fetched and parsed correctly', async () =>
   expect(fetchContext).resolves.toMatchSnapshot());
 

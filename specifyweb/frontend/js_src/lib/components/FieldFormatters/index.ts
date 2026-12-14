@@ -100,8 +100,7 @@ export function resolveFieldFormatter(
   } else {
     return new UiFormatter(
       formatter.isSystem,
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-      formatter.title || formatter.name,
+      localized(formatter.name),
       resolveParts(formatter.parts),
       formatter.table,
       formatter.field,
@@ -175,17 +174,53 @@ export class UiFormatter {
       const automatic =
         autoNumberingEnabled &&
         variant.parts.some((part) => part.canAutonumber());
-      // Examples and masks describe a manual entry. Only insert its fixed prefix.
-      let prefix = '';
-      for (const part of variant.parts) {
-        if (!(part instanceof ConstantPart)) break;
-        prefix += part.placeholder;
+      // Keep fixed text between editable slots separate from their values.
+      const literals = [''];
+      const slots = variant.parts.filter((part) => {
+        if (!(part instanceof ConstantPart)) {
+          literals.push('');
+          return true;
+        }
+        literals[literals.length - 1] += part.placeholder;
+        return false;
+      });
+      const pattern =
+        slots
+          .map(
+            (part, index) =>
+              escapeRegExp(literals[index]) +
+              `(?<slot${index}>${part.placeholderOrValueAsRegex})`
+          )
+          .join('') + escapeRegExp(literals[slots.length]);
+      // Named captures avoid counting groups inside user-defined regex parts.
+      let matcher: RegExp | undefined;
+      try {
+        // eslint-disable-next-line require-unicode-regexp
+        matcher = new RegExp(`^${pattern}$`);
+      } catch {
+        // The editor can supply incomplete expressions.
       }
       return {
         label: template || variant.inputPattern,
-        initialValue: automatic ? template : prefix,
-        matches: (value: string) =>
-          variant.#inputRegex?.exec(value)?.[0] === value,
+        automatic,
+        literals,
+        slots,
+        split(value: string) {
+          if (
+            slots.length === 1 &&
+            variant.#inputRegex?.exec(value)?.[0] === value
+          )
+            return [
+              value.slice(
+                literals[0].length,
+                value.length - literals[1].length
+              ),
+            ];
+          const match = matcher?.exec(value);
+          return match?.[0] === value
+            ? slots.map((_, index) => match.groups![`slot${index}`])
+            : undefined;
+        },
       };
     });
   }
@@ -296,6 +331,22 @@ abstract class Part {
     this.autoIncrement = autoIncrement;
     this.byYear = byYear;
     this.regexPlaceholder = regexPlaceholder;
+  }
+
+  public acceptsPartial(value: string): boolean {
+    if (this.canAutonumber() && this.placeholder.startsWith(value)) return true;
+    switch (this.type) {
+      case 'numeric':
+      case 'year':
+        return /^[0-9]*$/u.test(value);
+      case 'alpha':
+        return /^[a-zA-Z]*$/u.test(value);
+      case 'alphanumeric':
+        return /^[a-zA-Z0-9]*$/u.test(value);
+      default:
+        // Validate free-form expressions against the complete field.
+        return true;
+    }
   }
 
   public get placeholderAsRegex(): LocalizedString {

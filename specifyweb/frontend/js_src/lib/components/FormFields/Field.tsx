@@ -2,12 +2,11 @@ import React from 'react';
 
 import { useResourceValue } from '../../hooks/useResourceValue';
 import { commonText } from '../../localization/common';
-import { schemaText } from '../../localization/schema';
 import { ajax } from '../../utils/ajax';
 import type { Parser } from '../../utils/parser/definitions';
 import { getValidationAttributes } from '../../utils/parser/definitions';
 import { keysToLowerCase } from '../../utils/utils';
-import { Input, Select } from '../Atoms/Form';
+import { Input } from '../Atoms/Form';
 import { ReadOnlyContext, SearchDialogContext } from '../Core/Contexts';
 import type { AnySchema } from '../DataModel/helperTypes';
 import type { SpecifyResource } from '../DataModel/legacyTypes';
@@ -17,6 +16,7 @@ import { raise } from '../Errors/Crash';
 import { fetchPathAsString } from '../Formatters/formatters';
 import { collectionPreferences } from '../Preferences/collectionPreferences';
 import { userPreferences } from '../Preferences/userPreferences';
+import { SegmentedField } from './SegmentedField';
 
 export function UiField({
   field,
@@ -105,8 +105,11 @@ function Field({
   readonly field: LiteralField | undefined;
   readonly parser?: Parser;
 }): JSX.Element {
-  const { value, updateValue, validationRef, inputRef, parser } =
-    useResourceValue(resource, field, defaultParser);
+  const { value, updateValue, validationRef, parser } = useResourceValue(
+    resource,
+    field,
+    defaultParser
+  );
 
   /*
    * REFACTOR: consider moving this into useResoruceValue
@@ -215,32 +218,13 @@ function Field({
   const { placeholder: parserPlaceholder, ...restValidationAttributes } =
     validationAttributes;
 
-  const formats =
-    isReadOnly || isInSearchDialog ? undefined : parser.fieldFormats;
-  const current = value?.toString() ?? '';
-  const [choice, setChoice] = React.useState<{
-    readonly resource: typeof resource;
-    readonly index: number;
-    readonly formats: typeof formats;
-  }>();
-  const matched = formats?.findIndex((format) => format.matches(current)) ?? -1;
-  const selected =
-    matched >= 0
-      ? matched
-      : choice !== undefined &&
-          choice.resource === resource &&
-          choice.formats === formats
-        ? choice.index
-        : -1;
   const input = (
     <Input.Generic
       forwardRef={validationRef}
       key={parser.title}
       max={Number.MAX_SAFE_INTEGER}
       name={name}
-      placeholder={
-        customPlaceholder ?? formats?.[selected]?.label ?? parserPlaceholder
-      }
+      placeholder={customPlaceholder ?? parserPlaceholder}
       {...restValidationAttributes}
       className={rightAlignClassName}
       id={id}
@@ -267,31 +251,21 @@ function Field({
       }}
     />
   );
-  if (formats === undefined) return input;
+  if (parser.fieldFormats === undefined || isReadOnly || isInSearchDialog)
+    return input;
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      {input}
-      <Select
-        aria-label={schemaText.fieldFormat()}
-        className="!w-auto max-w-[45%]"
-        value={String(selected)}
-        onValueChange={(next) => {
-          const index = Number(next);
-          setChoice({ resource, formats, index });
-          updateValue(formats[index].initialValue, false);
-          inputRef.current?.focus();
-        }}
-      >
-        <option disabled value="-1">
-          {schemaText.fieldFormat()}
-        </option>
-        {formats.map(({ label }, index) => (
-          <option key={index} value={String(index)}>
-            {label}
-          </option>
-        ))}
-      </Select>
-    </div>
+    <SegmentedField
+      key={resource?.cid}
+      id={id}
+      name={name}
+      formats={parser.fieldFormats}
+      value={value?.toString() ?? ''}
+      validationRef={validationRef}
+      maxLength={parser.maxLength}
+      required={parser.required}
+      onChange={updateValue}
+      fallback={input}
+    />
   );
 }
 
