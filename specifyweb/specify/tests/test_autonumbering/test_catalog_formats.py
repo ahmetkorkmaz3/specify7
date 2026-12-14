@@ -33,7 +33,7 @@ class CatalogFormats(TestCase):
         collection = SimpleNamespace(catalognumformatname='test', cotypes=SimpleNamespace(all=lambda: types))
         resource.return_value = definitions(NUMERIC)
         self.assertTrue(all_numeric_catnum_formats(collection))
-        types.append(SimpleNamespace(catalognumberformatname='CatalogNumberString'))
+        types.append(SimpleNamespace(id=1, catalognumberformatname='CatalogNumberString'))
         self.assertFalse(all_numeric_catnum_formats(collection))
         types.clear()
         resource.return_value = definitions(NUMERIC, PREFIXED)
