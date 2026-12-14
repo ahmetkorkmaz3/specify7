@@ -123,7 +123,7 @@ export function XmlEntryList<
             <li key={index}>
               <Link.Default href={getLink(index)}>
                 {localized(
-                  `${read<string>(item, 'title') ?? item.name} ${
+                  `${item.name} ${
                     read<boolean>(item, 'isDefault') === true
                       ? `(${resourcesText.default()})`
                       : ''

@@ -134,9 +134,9 @@ export function GenericFormatterPickList<
         onValueChange={handleChange}
       />
       <datalist id={id('list')}>
-        {formatters.map(([name, formatter]) => (
+        {formatters.map(([name]) => (
           <option key={name} value={name}>
-            {formatter.title ?? name}
+            {name}
           </option>
         ))}
       </datalist>
