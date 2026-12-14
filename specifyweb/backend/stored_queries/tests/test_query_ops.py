@@ -91,3 +91,9 @@ class TestCatalogAlternatives(TestCase):
         self.assertNotIn('BETWEEN', sql)
         self.assertEqual(ops._parse_catalog_number_range('100-200'), ('000000100', '000000200'))
         self.assertEqual(ops.format('1-2'), '01-02')
+
+    def test_custom_range_width_and_field_scope(self):
+        from specifyweb.specify.utils.uiformatters import NumericField, UIFormatter
+        formatter = UIFormatter('CollectionObject', 'catalogNumber', [NumericField(4)], 'custom')
+        self.assertEqual(QueryOps(formatter)._parse_catalog_number_range('10-12'), ('0010', '0012'))
+        self.assertIsNone(QueryOps(formatter._replace(field_name='text1'))._parse_catalog_number_range('10-12'))

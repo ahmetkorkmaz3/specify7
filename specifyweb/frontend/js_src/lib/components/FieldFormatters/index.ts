@@ -231,6 +231,17 @@ export class UiFormatter {
       .join('');
   }
 
+  public get supportsCatalogRanges(): boolean {
+    return this.variants.some(
+      ({ parts }) =>
+        (parts.length === 1 && parts[0] instanceof NumericPart) ||
+        (parts.length === 3 &&
+          parts[0] instanceof YearPart &&
+          parts[1] instanceof SeparatorPart &&
+          parts[2] instanceof NumericPart)
+    );
+  }
+
   public get usesSegmentedInput(): boolean {
     return (
       this.hasAlternatives || this.parts.some((part) => part.type === 'numeric')

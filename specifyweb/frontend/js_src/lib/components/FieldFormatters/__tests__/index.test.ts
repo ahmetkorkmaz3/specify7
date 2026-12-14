@@ -260,3 +260,24 @@ describe('format', () => {
     expect(formatter.format('9999.100')).toBe('9999.100');
   });
 });
+
+test('catalog range support follows the layout, independent of its name', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats>
+      <format system="false" name="CustomSeries" class="CollectionObject" fieldname="catalogNumber">
+        <field type="numeric" size="5"/>
+      </format>
+      <format system="false" name="CatalogNumber" class="CollectionObject" fieldname="catalogNumber">
+        <field type="alpha" size="5"/>
+      </format>
+    </formats>`,
+    'text/xml'
+  );
+  const definitions = xmlToSpec(xml.documentElement, fieldFormattersSpec());
+  expect(
+    definitions.fieldFormatters.map(
+      (definition, index) =>
+        resolveFieldFormatter(definition, index)?.supportsCatalogRanges
+    )
+  ).toEqual([true, false]);
+});
