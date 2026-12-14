@@ -163,7 +163,13 @@ export function normalizeFieldFormatterPart(
   const size = fieldFormatterTypesWithForcedSize.has(part.type as 'constant')
     ? placeholder.length
     : part.size;
-  return { ...part, placeholder, size };
+  // A saved part can retain a regex example after switching types.
+  return {
+    ...part,
+    placeholder,
+    size,
+    regexPlaceholder: part.type === 'regex' ? part.regexPlaceholder : undefined,
+  };
 }
 
 export const fieldFormatterTypesWithForcedSize = new Set([

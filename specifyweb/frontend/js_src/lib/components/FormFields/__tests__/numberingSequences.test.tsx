@@ -27,6 +27,7 @@ function renderField(existing?: string, required = false) {
       <alternative><field type="constant" size="3" value="YR-"/><field type="year" size="4" value="YEAR"/><field type="separator" size="1" value="/"/><field type="numeric" size="3" inc="true"/></alternative>
       <alternative><field type="constant" size="3" value="AB-"/><field type="numeric" size="3"/></alternative>
       <alternative><field type="constant" size="3" value="AB-"/><field type="numeric" size="3"/><field type="alpha" size="2" value="AA"/></alternative>
+      <alternative><field type="constant" size="5" value="HERP-"/><field type="numeric" size="9" value="#########" pattern="123" inc="true"/></alternative>
     </format></formats>`,
     'text/xml'
   );
@@ -195,4 +196,16 @@ test('an empty required field on an existing record requests a number on blur', 
   expect(resource.get('text1')).toBe('DEMO-TOL-####');
   expect(input).toHaveValue('');
   expect(input).toBeValid();
+});
+
+test('only regex slots use stored pattern examples after a type change', async () => {
+  const { user, resource } = renderField();
+  const prefix = screen.getAllByRole('combobox')[0];
+  await user.selectOptions(prefix, 'HERP-');
+  const input = screen.getByRole('textbox');
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('placeholder', '#########');
+  expect(resource.get('text1')).toBe('HERP-#########');
+  await user.selectOptions(prefix, 'REF-');
+  expect(input).toHaveAttribute('placeholder', '999');
 });
