@@ -50,7 +50,7 @@ Through the Speciforum, you can access:
 * **[Community Support](https://speciforum.org/c/get-help/78):** A dedicated space to ask questions, report issues, and troubleshoot workflows with the Specify support team and fellow users.
 * **[Community News & Announcements](https://speciforum.org/c/news/76):** Read here to stay up to date on new developments, software releases, and upcoming workshops and events.
 
-[Catalog number tolerance](docs/catalog-number-tolerance.md) covers legacy number rules, auto-numbering, and WorkBench uploads.
+[Field format tolerance](docs/field-format-tolerance.md) covers legacy values, auto-numbering, and WorkBench uploads.
 
 ## Demo Instance
 
