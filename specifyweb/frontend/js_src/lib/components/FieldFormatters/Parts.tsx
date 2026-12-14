@@ -9,7 +9,6 @@ import type { GetSet } from '../../utils/types';
 import { localized } from '../../utils/types';
 import { removeItem, replaceItem } from '../../utils/utils';
 import { Button } from '../Atoms/Button';
-import { className } from '../Atoms/className';
 import { Input, Label, Select } from '../Atoms/Form';
 import { icons } from '../Atoms/Icons';
 import { ReadOnlyContext } from '../Core/Contexts';
@@ -53,10 +52,10 @@ export function FieldFormatterParts({
     });
   };
   return (
-    <>
+    <div className="flex w-[46rem] max-w-full min-w-0 flex-col gap-3">
       {formats.map((format, index) => (
         <div
-          className="flex flex-col gap-2 border-t pt-2 first:border-0"
+          className="rounded-lg border border-gray-300 bg-white/60 p-3 dark:border-neutral-600 dark:bg-neutral-900/50"
           key={index}
         >
           {index === 0 && external !== undefined ? (
@@ -64,6 +63,11 @@ export function FieldFormatterParts({
           ) : (
             <FormatParts
               table={table}
+              onRemove={
+                formats.length > 1
+                  ? () => update(removeItem(formats, index))
+                  : undefined
+              }
               allowAutoNumber={
                 external === undefined &&
                 (index === 0 || !automatic(formats[0]))
@@ -79,40 +83,33 @@ export function FieldFormatterParts({
               ]}
             />
           )}
-          {!isReadOnly &&
-            formats.length > 1 &&
-            (index !== 0 || external === undefined) && (
-              <Button.Small
-                className="self-start"
-                onClick={() => update(removeItem(formats, index))}
-              >
-                {resourcesText.removeFormat()}
-              </Button.Small>
-            )}
         </div>
       ))}
       {!isReadOnly && (
         <Button.Secondary
-          className="self-start"
+          className="flex items-center justify-center gap-1"
           disabled={formats.some(
             (format, index) =>
               (index > 0 || external === undefined) && format.parts.length === 0
           )}
           onClick={() => update([...formats, { parts: [emptyPart] }])}
         >
+          {icons.plus}
           {resourcesText.addFormat()}
         </Button.Secondary>
       )}
-    </>
+    </div>
   );
 }
 
 function FormatParts({
   value: [parts, setParts],
+  onRemove: handleRemove,
   table,
   allowAutoNumber,
 }: {
   readonly value: GetSet<FieldFormatter['parts']>;
+  readonly onRemove: (() => void) | undefined;
   readonly table: SpecifyTable | undefined;
   readonly allowAutoNumber: boolean;
 }): JSX.Element {
@@ -120,19 +117,13 @@ function FormatParts({
   return (
     <>
       {parts.length === 0 ? undefined : (
-        <table
-          className={`
-            grid-table
-            grid-cols-[auto_4rem_auto_auto_min-content]
-            gap-2 [&_td]:!items-stretch
-          `}
-        >
-          <thead>
+        <table className="formatter-parts w-full text-left">
+          <thead className="text-sm text-gray-600 dark:text-gray-300">
             <tr>
               <th>{resourcesText.type()}</th>
               <th>{commonText.size()}</th>
               <th>{resourcesText.value()}</th>
-              <th />
+              <th>{resourcesText.formatOptions()}</th>
               <th />
             </tr>
           </thead>
@@ -153,12 +144,18 @@ function FormatParts({
         </table>
       )}
       {isReadOnly ? undefined : (
-        <div className="flex gap-2 pt-2">
-          <Button.Secondary
-            onClick={(): void => setParts([...parts, emptyPart])}
-          >
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <Button.Small onClick={(): void => setParts([...parts, emptyPart])}>
             {resourcesText.addField()}
-          </Button.Secondary>
+          </Button.Small>
+          {handleRemove !== undefined && (
+            <Button.Small
+              variant="text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950"
+              onClick={handleRemove}
+            >
+              {resourcesText.removeFormat()}
+            </Button.Small>
+          )}
         </div>
       )}
     </>
@@ -312,14 +309,12 @@ function Part({
       </td>
       <td>
         {isReadOnly ? undefined : (
-          <Button.Small
-            aria-label={commonText.remove()}
+          <Button.Icon
+            className="justify-center p-1 text-gray-500 hover:bg-red-50 enabled:hover:!text-red-700 dark:hover:bg-red-950 dark:enabled:hover:!text-red-300"
+            icon="trash"
             title={commonText.remove()}
-            variant={className.dangerButton}
             onClick={handleRemove}
-          >
-            {icons.trash}
-          </Button.Small>
+          />
         )}
       </td>
     </tr>

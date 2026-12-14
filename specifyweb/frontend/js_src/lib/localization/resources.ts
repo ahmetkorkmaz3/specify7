@@ -1361,6 +1361,10 @@ export const resourcesText = createDictionary({
     'en-us': 'Enter a value in one of the accepted formats.',
     'fr-fr': 'Saisissez une valeur dans un des formats acceptés.',
   },
+  formatOptions: {
+    'en-us': 'Options',
+    'fr-fr': 'Options',
+  },
   addFormat: {
     'en-us': 'Add format',
     'fr-fr': 'Ajouter un format',
