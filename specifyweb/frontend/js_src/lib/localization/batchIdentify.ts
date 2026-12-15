@@ -82,17 +82,6 @@ export const batchIdentifyText = createDictionary({
     'ru-ru': 'Пакетная идентификация обновленных записей',
     'uk-ua': 'Пакетна ідентифікація оновлених записів',
   },
-  noCatalogNumbersParsed: {
-    'en-us': 'Enter at least one numeric catalog number.',
-    'de-ch': 'Geben Sie mindestens eine numerische Katalognummer ein.',
-    'es-es': 'Introduzca al menos un número de catálogo numérico.',
-    'fr-fr': 'Veuillez saisir au moins un numéro de catalogue numérique.',
-    'hr-hr': 'Unesite barem jedan numerički kataloški broj.',
-    nb: 'Skriv inn minst ett numerisk katalognummer.',
-    'pt-br': 'Insira pelo menos um número de catálogo.',
-    'ru-ru': 'Введите как минимум один числовой каталожный номер.',
-    'uk-ua': 'Введіть принаймні один числовий каталожний номер.',
-  },
   validatingCatalogNumbers: {
     'en-us': 'Validating catalog numbers...',
     'de-ch': 'Katalognummern werden geprüft...',
