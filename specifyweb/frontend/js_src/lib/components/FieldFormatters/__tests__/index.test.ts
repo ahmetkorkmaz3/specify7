@@ -326,3 +326,14 @@ test('regex sequences distinguish the request mask from manual identifiers', () 
       .isValid
   ).toBe(false);
 });
+
+test('a variable-width regex stays validation-only even with the increment flag', () => {
+  const part = new fieldFormatterTypeMapper.regex({
+    size: 12,
+    placeholder: localized('^MNHN[0-9]+$'),
+    autoIncrement: true,
+    byYear: false,
+  });
+  expect(part.canAutonumber()).toBe(false);
+  expect(part.placeholderOrValueAsRegex).toBe('MNHN[0-9]+');
+});

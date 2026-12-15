@@ -495,7 +495,7 @@ class RegexPart extends Part {
       : undefined;
     super(
       mask === undefined
-        ? options
+        ? { ...options, autoIncrement: false }
         : {
             ...options,
             placeholder: mask,
