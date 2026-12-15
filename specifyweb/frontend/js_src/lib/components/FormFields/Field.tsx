@@ -123,7 +123,12 @@ function Field({
     React.useContext(ReadOnlyContext) ||
     (field?.isReadOnly === true && !isInSearchDialog);
 
-  const validationAttributes = getValidationAttributes(parser);
+  // Native pattern errors take precedence over the formatter's explanation.
+  const validationAttributes = getValidationAttributes(
+    parser.pattern && (parser.fieldFormats || field?.getUiFormatter(resource))
+      ? { ...parser, pattern: undefined }
+      : parser
+  );
   const rightAlignClassName = useRightAlignClassName(parser.type, isReadOnly);
 
   const isNew = resource?.isNew();

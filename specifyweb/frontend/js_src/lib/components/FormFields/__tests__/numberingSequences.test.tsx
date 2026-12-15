@@ -21,7 +21,8 @@ function renderField(
   existing?: string,
   required = false,
   external?: FieldFormatter['external'],
-  cellXml?: string
+  cellXml?: string,
+  inheritedPattern?: RegExp
 ) {
   const resource = new tables.Accession.Resource(
     existing === undefined ? {} : { id: 1, text1: existing },
@@ -73,7 +74,11 @@ function renderField(
       field={field}
       id="number"
       name="text1"
-      parser={{ ...parser, required }}
+      parser={{
+        ...parser,
+        required,
+        pattern: inheritedPattern ?? parser.pattern,
+      }}
       richFieldFormatting={
         cell?.type === 'Text' ? cell.richFieldFormatting : undefined
       }
@@ -364,4 +369,25 @@ test('an XML cell can opt out while retaining full-value validation', async () =
   expect((input as HTMLInputElement).validationMessage).toContain(
     '• DEMO-TOL-####\n• DEMO-OLD-###\n• REF-999\n• DEMO-TOL-999'
   );
+});
+
+test('an inherited native pattern cannot mask the accepted formats', async () => {
+  const { user } = renderField(
+    'legacy',
+    false,
+    undefined,
+    undefined,
+    /^DEMO-TOL-[0-9]{4}$/u
+  );
+  const input = screen.getByRole<HTMLInputElement>('textbox');
+  await user.type(input, 'x');
+  await user.tab();
+  expect(input.validity.patternMismatch).toBe(false);
+  expect(input.validationMessage).toContain('• DEMO-OLD-###');
+  expect(input.validationMessage).toContain('• HERP-#########');
+  await user.click(input);
+  input.select();
+  await user.paste('DEMO-OLD-007');
+  expect(screen.getByRole('textbox')).toHaveValue('007');
+  expect(screen.getByRole('textbox')).toBeValid();
 });
