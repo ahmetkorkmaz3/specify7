@@ -1,6 +1,5 @@
 import React from 'react';
 
-import { commonText } from '../../localization/common';
 import { formsText } from '../../localization/forms';
 import { schemaText } from '../../localization/schema';
 import type { RA } from '../../utils/types';
@@ -93,6 +92,14 @@ export function SegmentedField({
       other.literals.length === format.literals.length &&
       other.literals.every((part, index) => part === format.literals[index])
   );
+  // When the only fixed text is punctuation, use the full templates as choices.
+  const pickLayout =
+    formats.length > 1 &&
+    formats.every(({ literals }) =>
+      literals.every((text) => !/[\p{L}\p{N}]/u.test(text))
+    ) &&
+    compatible.length !== formats.length;
+  const inlineFormats = pickLayout ? [format] : formats;
   const sequences = compatible.filter((other) => other.automatic);
   const commit = (
     { format, values, preview }: Omit<Draft, 'value'>,
@@ -160,7 +167,15 @@ export function SegmentedField({
   const control = '!rounded-none !shadow-none !ring-0 focus:!ring-2 focus:z-10';
   return (
     <div
-      className="segmented-field flex min-w-0 flex-wrap items-stretch overflow-hidden rounded border border-gray-400 bg-[color:var(--field-background)] shadow-sm focus-within:border-brand-400 dark:border-neutral-600"
+      className={`segmented-field ${pickLayout ? 'layout-picker' : 'flex-wrap'} flex min-w-0 items-stretch overflow-hidden rounded border border-gray-400 bg-[color:var(--field-background)] shadow-sm focus-within:border-brand-400 dark:border-neutral-600`}
+      // Reserve room for the widest template, its padding and the dropdown.
+      style={
+        pickLayout
+          ? {
+              minWidth: `calc(${Math.min(24, Math.max(...formats.map(({ label }) => label.length)))}ch + 2.5rem)`,
+            }
+          : undefined
+      }
       role="group"
       aria-label={schemaText.fieldFormat()}
       onDoubleClick={() => setTextMode(true)}
@@ -211,7 +226,7 @@ export function SegmentedField({
         const size = Math.min(limit, Math.max(0, available));
         return (
           <React.Fragment key={index}>
-            {fixedChoices(formats, format, index).map(
+            {fixedChoices(inlineFormats, format, index).map(
               ({ text, choices }, token) =>
                 choices.size > 1 ? (
                   <Select
@@ -225,7 +240,7 @@ export function SegmentedField({
                   >
                     {Array.from(choices.keys(), (key) => (
                       <option key={key} value={key}>
-                        {key || commonText.none()}
+                        {key || choices.get(key)![0].label}
                       </option>
                     ))}
                   </Select>
@@ -283,7 +298,23 @@ export function SegmentedField({
           </React.Fragment>
         );
       })}
-      {sequences.length > 1 ? (
+      {pickLayout ? (
+        <Select
+          className={`${control} ${fixedStyle} !w-6 shrink-0 !border-l !border-gray-300 dark:!border-neutral-600 !bg-center`}
+          aria-label={schemaText.fieldFormat()}
+          title={format.label}
+          value={String(formats.indexOf(format))}
+          onValueChange={(next) =>
+            commit(switchSegments([formats[Number(next)]], values), true)
+          }
+        >
+          {formats.map((other, index) => (
+            <option key={index} value={String(index)}>
+              {other.label}
+            </option>
+          ))}
+        </Select>
+      ) : sequences.length > 1 ? (
         <Select
           className={`${control} ${fixedStyle} !w-auto max-w-full`}
           aria-label={formsText.autoNumber()}

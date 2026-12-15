@@ -568,3 +568,54 @@ test.each([true, false])(
     }
   }
 );
+
+test('Gift Number switches by complete templates with the separator inline', async () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats><format name="GiftNumber" system="true" class="Gift" fieldname="giftNumber">
+      <field type="alphanumeric" size="1" value="G"/>
+      <field type="separator" size="1" value="-"/>
+      <field type="numeric" size="3" inc="true"/>
+      <alternative><field type="regex" size="12" value="^MNHN[0-9]{8}$" inc="true"/></alternative>
+    </format></formats>`,
+    'text/xml'
+  );
+  const [definition] = xmlToSpec(
+    xml.documentElement,
+    fieldFormattersSpec()
+  ).fieldFormatters;
+  const field = tables.Gift.strictGetLiteralField('giftNumber');
+  const resource = new tables.Gift.Resource({}, { noBusinessRules: true });
+  const parser = fieldFormatterToParser(
+    field,
+    resolveFieldFormatter(definition, 0)!
+  );
+  const { user } = mount(
+    <UiField
+      field={field}
+      parser={parser}
+      resource={resource}
+      id="number"
+      name="giftNumber"
+    />
+  );
+  const picker = screen.getByRole('combobox');
+  expect(screen.getByRole('group')).toHaveStyle({
+    minWidth: 'calc(12ch + 2.5rem)',
+  });
+  expect(picker).toHaveDisplayValue('G-###');
+  expect(screen.getByText('-')).toBeInTheDocument();
+  await user.selectOptions(
+    picker,
+    screen.getByRole('option', { name: 'MNHN########' })
+  );
+  expect(screen.getByRole('textbox')).toHaveAttribute(
+    'placeholder',
+    'MNHN########'
+  );
+  expect(resource.get('giftNumber')).toBe('MNHN########');
+  await user.selectOptions(
+    picker,
+    screen.getByRole('option', { name: 'G-###' })
+  );
+  expect(resource.get('giftNumber')).toBe('G-###');
+});

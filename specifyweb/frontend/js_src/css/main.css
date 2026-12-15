@@ -227,6 +227,14 @@
     container-type: inline-size;
   }
 
+  .segmented-field.layout-picker > select {
+    text-indent: 2rem;
+  }
+
+  .segmented-field.layout-picker > select > option {
+    text-indent: 0;
+  }
+
   @container (max-width: 16rem) {
     .segmented-field > :is(input, select, button, span) {
       @apply text-sm;
