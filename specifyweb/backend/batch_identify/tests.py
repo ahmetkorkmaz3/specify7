@@ -20,6 +20,22 @@ class TestBatchIdentify(ApiTests):
     def _post_json(self, url: str, payload: dict):
         return self.c.post(url, json.dumps(payload), content_type='application/json')
 
+    def test_manual_regex_fallback_does_not_swallow_lists_or_ranges(self):
+        from unittest.mock import patch
+        from xml.etree import ElementTree
+        from specifyweb.specify.utils.uiformatters import read_formatter
+        from .view_helpers import resolve_catalog_entries
+        formatter = read_formatter(ElementTree.fromstring(
+            '<format name="test" class="CollectionObject" fieldName="catalogNumber">'
+            '<field type="regex" value="ABC-[0-9]{3}" inc="true"/></format>'
+        ))
+        with patch('specifyweb.backend.batch_identify.view_helpers.catalog_formats', return_value={None: formatter}):
+            numbers, _, _, missing = resolve_catalog_entries(
+                self.collection, self.specifyuser, ['ABC-001,ABC-002', '1-3']
+            )
+        self.assertEqual(numbers, [(1, 3)])
+        self.assertEqual(missing, ['ABC-001', 'ABC-002'])
+
     def test_preserve_year_delimiters_in_lists_and_ranges(self):
         from .view_helpers import resolve_catalog_entries
         numbers, years, _, missing = resolve_catalog_entries(

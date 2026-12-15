@@ -92,7 +92,7 @@ def resolve_catalog_entries(collection, user, entries: list[str]):
             if formatter is None:
                 continue
             try:
-                variant, parts = formatter.parse_input(entry)
+                variant, parts = formatter.parse_input(entry, allow_manual=False)
             except FormatMismatch:
                 continue
             if variant.needs_autonumber(parts):

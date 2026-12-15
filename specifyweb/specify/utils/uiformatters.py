@@ -131,7 +131,7 @@ class UIFormatter(NamedTuple):
             # A schema assignment can reuse the definition on another field.
             yield variant._replace(model_name=self.model_name, field_name=self.field_name)
 
-    def parse_input(self, value: str) -> tuple["UIFormatter", Sequence[str]]:
+    def parse_input(self, value: str, *, allow_manual: bool = True) -> tuple["UIFormatter", Sequence[str]]:
         match = None
         for variant in self.variants():
             parts = variant._match(value)
@@ -145,7 +145,7 @@ class UIFormatter(NamedTuple):
 
         # A standalone regex sequence selects numbers, but manual identifiers
         # remain literal. Explicit alternatives still define a closed set.
-        if (isinstance(value, str) and not self.alternatives and len(self.fields) == 1
+        if (allow_manual and isinstance(value, str) and not self.alternatives and len(self.fields) == 1
                 and isinstance(self.fields[0], RegexSequenceField)):
             return self, (value,)
 
