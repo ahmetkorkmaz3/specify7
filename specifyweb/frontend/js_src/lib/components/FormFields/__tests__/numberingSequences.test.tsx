@@ -473,7 +473,15 @@ test.each([undefined, 1])(
   }
 );
 
-test('explicit format selection requests a number even when automatic defaults are off', async () => {
+test('switching layouts restores the automatic prefix and number', async () => {
+  const { resource, user } = renderField();
+  await user.selectOptions(screen.getAllByRole('combobox')[0], 'HERP-');
+  await user.selectOptions(screen.getByRole('combobox'), '');
+  expect(resource.get('text1')).toBe('F-######');
+  expect(screen.getAllByRole('textbox')[1]).toHaveValue('');
+});
+
+test('switching formats respects disabled auto-numbering', async () => {
   const previous = userPreferences.get('form', 'preferences', 'autoNumbering');
   userPreferences.set('form', 'preferences', 'autoNumbering', {
     Accession: [],
@@ -483,17 +491,22 @@ test('explicit format selection requests a number even when automatic defaults a
     expect(resource.get('text1')).toBeFalsy();
     await user.selectOptions(screen.getAllByRole('combobox')[0], 'HERP-');
     const input = screen.getByRole('textbox');
-    expect(resource.get('text1')).toBe('HERP-#########');
+    expect(resource.get('text1')).toBeFalsy();
     expect(input).toHaveValue('');
-    expect(input).toHaveAttribute('placeholder', '#########');
-    expect(input).toBeValid();
     await user.tab();
     await user.tab();
+    expect(resource.get('text1')).toBeFalsy();
+    expect(input).toBeInvalid();
+    await user.type(input, '10');
+    expect(resource.get('text1')).toBe('HERP-000000010');
     expect(input).toBeValid();
-    expect(resource.get('text1')).toBe('HERP-#########');
     await user.selectOptions(screen.getByRole('combobox'), '');
-    expect(resource.get('text1')).toBe('F-######');
-    expect(screen.getAllByRole('textbox')[1]).toHaveValue('');
+    expect(resource.get('text1')).toBe('F-');
+    const number = screen.getAllByRole('textbox')[1];
+    await user.type(number, '42');
+    expect(resource.get('text1')).toBe('F-000042');
+    await user.clear(number);
+    expect(resource.get('text1')).toBe('F-');
   } finally {
     userPreferences.set('form', 'preferences', 'autoNumbering', previous);
   }

@@ -99,7 +99,9 @@ export function SegmentedField({
     clear = false
   ): void => {
     const next =
-      clear && values.every((text) => text === '') ? '' : join(format, values);
+      clear && values.length > 0 && values.every((text) => text === '')
+        ? ''
+        : join(format, values);
     setDraft({ format, values, preview, value: next });
     handleChange(next, false);
   };
@@ -180,6 +182,7 @@ export function SegmentedField({
         const zeros =
           pending?.preview?.index === index ? pending.preview.zeros : '';
         const masked =
+          format.automatic &&
           slot?.type === 'numeric' &&
           slot.canAutonumber() &&
           values[index] === slot.placeholder;
@@ -213,7 +216,7 @@ export function SegmentedField({
                     className={`${control} ${fixedStyle} !w-auto max-w-full !border-r !border-gray-300 dark:!border-neutral-600 font-medium`}
                     value={text}
                     onValueChange={(next) =>
-                      commit(switchSegments(choices.get(next)!, values))
+                      commit(switchSegments(choices.get(next)!, values), true)
                     }
                   >
                     {Array.from(choices.keys(), (key) => (

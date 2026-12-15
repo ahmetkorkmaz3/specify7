@@ -95,7 +95,13 @@ export function switchSegments(formats: Formats, values: RA<string>) {
     format.slots.some((part) => part.canAutonumber())
   ) {
     const defaults = format.split(format.label);
-    if (defaults) return { format, values: defaults };
+    if (defaults)
+      return {
+        format,
+        values: defaults.map((text, index) =>
+          !format.automatic && format.slots[index].canAutonumber() ? '' : text
+        ),
+      };
   }
   return {
     format,
@@ -103,8 +109,7 @@ export function switchSegments(formats: Formats, values: RA<string>) {
       const old = values[index] ?? '';
       // eslint-disable-next-line require-unicode-regexp
       if (new RegExp(`^(?:${part.regex})$`).test(old)) return old;
-      // Explicit selection requests a number even when new-record defaults are off.
-      return part.canAutonumber() ? part.defaultValue : '';
+      return format.automatic && part.canAutonumber() ? part.defaultValue : '';
     }),
   };
 }
