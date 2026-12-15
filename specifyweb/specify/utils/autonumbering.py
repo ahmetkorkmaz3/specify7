@@ -8,14 +8,15 @@ from collections import defaultdict
 
 from django.db.models import Value, Case, When
 
-from .uiformatters import FormatMismatch, UIFormatter, get_uiformatters
+from .uiformatters import FormatMismatch, ScopedFormatter, UIFormatter, get_uiformatters
 from ..models_utils.lock_tables import LockDispatcher
 import logging
 from typing import MutableMapping, Callable
 from collections.abc import Sequence
 
 from specifyweb.specify.utils.scoping import Scoping
-from specifyweb.specify.datamodel import datamodel
+from specifyweb.specify import models
+from specifyweb.specify.datamodel import Table, datamodel
 from specifyweb.backend.cache.redis.connect import RedisConnection, RedisString
 
 logger = logging.getLogger(__name__)
@@ -212,6 +213,26 @@ def highest_autonumbering_value(
             highest)
 
     return highest
+
+
+def scoped_formatter(
+    formatter: UIFormatter | None,
+    collection,
+    get_lock_dispatcher: Callable[[], AutonumberingLockDispatcher] | None = None,
+) -> ScopedFormatter | None:
+    if formatter is None:
+        return None
+
+    def parse(table: Table, value: str) -> str:
+        selected, parts = formatter.parse_input(value)
+        if not selected.needs_autonumber(parts):
+            return selected.canonicalize(parts)
+        return highest_autonumbering_value(
+            collection, getattr(models, table.django_name), selected, parts,
+            get_lock_dispatcher=get_lock_dispatcher,
+        )
+
+    return parse
 
 
 def do_autonumbering(

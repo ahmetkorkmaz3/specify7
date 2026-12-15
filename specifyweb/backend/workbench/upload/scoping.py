@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from specifyweb.specify.datamodel import datamodel, Table, is_tree_table
 from specifyweb.specify.utils.func import CustomRepr
-from specifyweb.specify.utils.autonumbering import AutonumberingLockDispatcher
+from specifyweb.specify.utils.autonumbering import AutonumberingLockDispatcher, scoped_formatter
 from specifyweb.specify.models_utils.load_datamodel import DoesNotExistError
 from specifyweb.specify import models
 from specifyweb.backend.trees.utils import get_default_treedef
@@ -128,9 +128,7 @@ def extend_columnoptions(
         picklist = picklists[0]
 
     ui_formatter = get_or_defer_formatter(collection, tablename, fieldname, row, toOne, context)
-    scoped_formatter = (
-        None if ui_formatter is None else ui_formatter.apply_scope(collection, lock_dispatcher)
-    )
+    parser = scoped_formatter(ui_formatter, collection, lock_dispatcher)
     default = colopts.default
     if default is None and ui_formatter and ui_formatter.alternatives:
         default = ui_formatter.autonumber_placeholder()
@@ -156,7 +154,7 @@ def extend_columnoptions(
         auto_default=default != colopts.default,
         schemaitem=schemaitem,
         # Formatters are "scoped" here, that is, all they need is a value coming directly from the row.
-        uiformatter=(None if scoped_formatter is None else CustomRepr(scoped_formatter, friendly_repr)),
+        uiformatter=(None if parser is None else CustomRepr(parser, friendly_repr)),
         picklist=picklist,
         # caching this, since it literally makes a database hit for every row.
         # TODO: I don't think this should belong here in the first place, should probably be in context or something

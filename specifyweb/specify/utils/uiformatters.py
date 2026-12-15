@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 
 from specifyweb.backend.context.app_resource import get_app_resource
 from specifyweb.specify.datamodel import Table
-from specifyweb.specify import models
 
 from ..models import Splocalecontaineritem as Item
 from ..api.filter_by_col import filter_by_collection
@@ -249,23 +248,6 @@ class UIFormatter(NamedTuple):
 
     def canonicalize(self, values: Sequence[str]) -> str:
         return ''.join([field.canonicalize(value) for field, value in zip(self.fields, values)])
-
-    def apply_scope(self, collection, autonumbering_lock_dispatcher = None) -> ScopedFormatter:
-        from specifyweb.specify.utils.autonumbering import highest_autonumbering_value
-        def parser(table: Table, value: str) -> str:
-            selected, parsed = self.parse_input(value)
-            if selected.needs_autonumber(parsed):
-                canonicalized = highest_autonumbering_value(
-                    collection,
-                    getattr(models, table.django_name),
-                    selected,
-                    parsed,
-                    get_lock_dispatcher=autonumbering_lock_dispatcher
-                )
-            else:
-                canonicalized = selected.canonicalize(parsed)
-            return canonicalized
-        return parser
 
 class Field(NamedTuple):
     size: int
