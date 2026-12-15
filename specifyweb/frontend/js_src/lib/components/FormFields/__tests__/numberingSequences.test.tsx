@@ -9,6 +9,8 @@ import { tables } from '../../DataModel/tables';
 import { resolveFieldFormatter } from '../../FieldFormatters';
 import type { FieldFormatter } from '../../FieldFormatters/spec';
 import { fieldFormattersSpec } from '../../FieldFormatters/spec';
+import { parseFormField } from '../../FormParse/fields';
+import { toSimpleXmlNode, xmlToJson } from '../../Syncer/xmlToJson';
 import { userPreferences } from '../../Preferences/userPreferences';
 import { xmlToSpec } from '../../Syncer/xmlUtils';
 import { UiField } from '../Field';
@@ -18,7 +20,8 @@ requireContext();
 function renderField(
   existing?: string,
   required = false,
-  external?: FieldFormatter['external']
+  external?: FieldFormatter['external'],
+  cellXml?: string
 ) {
   const resource = new tables.Accession.Resource(
     existing === undefined ? {} : { id: 1, text1: existing },
@@ -51,12 +54,29 @@ function renderField(
       0
     )!
   );
+  const cell =
+    cellXml === undefined
+      ? undefined
+      : parseFormField({
+          cell: toSimpleXmlNode(
+            xmlToJson(
+              new DOMParser().parseFromString(cellXml, 'text/xml')
+                .documentElement
+            )
+          ),
+          fields: [field],
+          table: tables.Accession,
+          getProperty: () => undefined,
+        });
   const { user } = mount(
     <UiField
       field={field}
       id="number"
       name="text1"
       parser={{ ...parser, required }}
+      richFieldFormatting={
+        cell?.type === 'Text' ? cell.richFieldFormatting : undefined
+      }
       resource={resource}
     />
   );
@@ -322,4 +342,20 @@ test('rich formatting can be toggled without changing the stored identifier', as
   expect(screen.getByRole('textbox')).toHaveValue('007');
   expect(screen.getAllByRole('combobox')[1]).toHaveDisplayValue('OLD-');
   expect(resource.get('text1')).toBe('DEMO-OLD-007');
+});
+
+test('an XML cell can opt out while retaining full-value validation', async () => {
+  const { user } = renderField(
+    'DEMO-OLD-007',
+    false,
+    undefined,
+    '<cell type="field" name="text1" uiType="formattedText" richFieldFormatting="false" />'
+  );
+  expect(screen.queryByRole('combobox')).toBeNull();
+  const input = screen.getByRole('textbox');
+  expect(input).toHaveValue('DEMO-OLD-007');
+  await user.clear(input);
+  await user.type(input, 'invalid');
+  await user.tab();
+  expect(input).toBeInvalid();
 });

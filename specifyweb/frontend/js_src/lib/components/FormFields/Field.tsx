@@ -27,6 +27,7 @@ export function UiField({
   readonly resource: SpecifyResource<AnySchema> | undefined;
   readonly field: LiteralField | Relationship | undefined;
   readonly parser?: Parser;
+  readonly richFieldFormatting?: boolean;
 }): JSX.Element {
   return field?.isRelationship === true ? (
     <RelationshipField field={field} {...props} />
@@ -98,12 +99,14 @@ function Field({
   name,
   field,
   parser: defaultParser,
+  richFieldFormatting,
 }: {
   readonly resource: SpecifyResource<AnySchema> | undefined;
   readonly id: string | undefined;
   readonly name: string | undefined;
   readonly field: LiteralField | undefined;
   readonly parser?: Parser;
+  readonly richFieldFormatting?: boolean;
 }): JSX.Element {
   const { value, updateValue, validationRef, parser } = useResourceValue(
     resource,
@@ -251,7 +254,12 @@ function Field({
       }}
     />
   );
-  if (parser.fieldFormats === undefined || isReadOnly || isInSearchDialog)
+  if (
+    richFieldFormatting === false ||
+    parser.fieldFormats === undefined ||
+    isReadOnly ||
+    isInSearchDialog
+  )
     return input;
   return (
     <SegmentedField
