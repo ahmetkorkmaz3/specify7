@@ -92,13 +92,10 @@ export function SegmentedField({
       other.literals.length === format.literals.length &&
       other.literals.every((part, index) => part === format.literals[index])
   );
-  // When the only fixed text is punctuation, use the full templates as choices.
+  // An editable prefix has no fixed token to show in an inline selector.
   const pickLayout =
-    formats.length > 1 &&
-    formats.every(({ literals }) =>
-      literals.every((text) => !/[\p{L}\p{N}]/u.test(text))
-    ) &&
-    compatible.length !== formats.length;
+    compatible.length !== formats.length &&
+    formats.some(({ literals }) => literals[0] === '');
   const inlineFormats = pickLayout ? [format] : formats;
   const sequences = compatible.filter((other) => other.automatic);
   const commit = (

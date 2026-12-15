@@ -23,7 +23,7 @@ function renderField(
   external?: FieldFormatter['external'],
   cellXml?: string,
   inheritedPattern?: RegExp,
-  singleFormat = false
+  layout: 'single' | 'mixed' | 'multiple' = 'multiple'
 ) {
   const resource = new tables.Accession.Resource(
     existing === undefined ? {} : { id: 1, text1: existing },
@@ -31,6 +31,13 @@ function renderField(
   );
   const xml = new DOMParser().parseFromString(
     `<formats><format name="Test" system="false" class="Accession" fieldName="text1">
+      ${
+        layout === 'mixed'
+          ? `
+      <field type="alphanumeric" size="1" value="F"/><field type="separator" size="1" value="-"/><field type="numeric" size="6" inc="true"/>
+      <alternative><field type="constant" size="5" value="FISH-"/><field type="numeric" size="9" inc="true"/></alternative>
+      `
+          : `
       <field type="constant" size="9" value="DEMO-TOL-"/>
       <field type="numeric" size="4" inc="true"/>
       <alternative><field type="constant" size="9" value="DEMO-OLD-"/><field type="numeric" size="3" inc="true"/></alternative>
@@ -41,7 +48,8 @@ function renderField(
       <alternative><field type="constant" size="3" value="AB-"/><field type="numeric" size="3"/><field type="alpha" size="2" value="AA"/></alternative>
       <alternative><field type="constant" size="5" value="HERP-"/><field type="numeric" size="9" value="#########" pattern="123" inc="true"/></alternative>
       <alternative><field type="constant" size="4" value="BOX-"/><field type="numeric" size="3"/><field type="separator" size="1" value="/"/><field type="numeric" size="2"/></alternative>
-      <alternative><field type="alphanumeric" size="1" value="F"/><field type="separator" size="1" value="-"/><field type="numeric" size="6" inc="true"/></alternative>
+      `
+      }
     </format></formats>`,
     'text/xml'
   );
@@ -53,7 +61,7 @@ function renderField(
   const parser = fieldFormatterToParser(
     field,
     resolveFieldFormatter(
-      singleFormat
+      layout === 'single'
         ? { ...definition, alternatives: [] }
         : external
           ? { ...definition, external }
@@ -407,7 +415,7 @@ test.each([true, false])(
       undefined,
       undefined,
       undefined,
-      singleFormat
+      singleFormat ? 'single' : 'multiple'
     );
     await user.dblClick(screen.getByRole('textbox'));
     await user.keyboard('asdfa');
@@ -474,9 +482,25 @@ test.each([undefined, 1])(
 );
 
 test('switching layouts restores the automatic prefix and number', async () => {
-  const { resource, user } = renderField();
-  await user.selectOptions(screen.getAllByRole('combobox')[0], 'HERP-');
-  await user.selectOptions(screen.getByRole('combobox'), '');
+  const { resource, user } = renderField(
+    undefined,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    'mixed'
+  );
+  expect(screen.getByRole('group')).toHaveClass('layout-picker');
+  expect(screen.getByRole('combobox')).toHaveDisplayValue('F-######');
+  expect(screen.getAllByRole('textbox')[0]).toHaveValue('F');
+  await user.selectOptions(
+    screen.getByRole('combobox'),
+    screen.getByRole('option', { name: 'FISH-#########' })
+  );
+  await user.selectOptions(
+    screen.getByRole('combobox'),
+    screen.getByRole('option', { name: 'F-######' })
+  );
   expect(resource.get('text1')).toBe('F-######');
   expect(screen.getAllByRole('textbox')[1]).toHaveValue('');
 });
@@ -487,9 +511,19 @@ test('switching formats respects disabled auto-numbering', async () => {
     Accession: [],
   });
   try {
-    const { resource, user } = renderField(undefined, true);
+    const { resource, user } = renderField(
+      undefined,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      'mixed'
+    );
     expect(resource.get('text1')).toBeFalsy();
-    await user.selectOptions(screen.getAllByRole('combobox')[0], 'HERP-');
+    await user.selectOptions(
+      screen.getByRole('combobox'),
+      screen.getByRole('option', { name: 'FISH-#########' })
+    );
     const input = screen.getByRole('textbox');
     expect(resource.get('text1')).toBeFalsy();
     expect(input).toHaveValue('');
@@ -498,9 +532,12 @@ test('switching formats respects disabled auto-numbering', async () => {
     expect(resource.get('text1')).toBeFalsy();
     expect(input).toBeInvalid();
     await user.type(input, '10');
-    expect(resource.get('text1')).toBe('HERP-000000010');
+    expect(resource.get('text1')).toBe('FISH-000000010');
     expect(input).toBeValid();
-    await user.selectOptions(screen.getByRole('combobox'), '');
+    await user.selectOptions(
+      screen.getByRole('combobox'),
+      screen.getByRole('option', { name: 'F-######' })
+    );
     expect(resource.get('text1')).toBe('F-');
     const number = screen.getAllByRole('textbox')[1];
     await user.type(number, '42');
