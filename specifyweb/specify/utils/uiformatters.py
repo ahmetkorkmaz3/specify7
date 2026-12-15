@@ -147,7 +147,11 @@ class UIFormatter(NamedTuple):
         for variant in self.variants():
             parts = variant._match(value, abbreviated=True)
             if parts is not None:
-                return variant, parts
+                if match is not None:
+                    raise FormatMismatch("Ambiguous abbreviation", value=repr(value), formatter=self.format_name)
+                match = (variant, parts)
+        if match is not None:
+            return match
         if not self.alternatives:
             return self, self.parse(value)
         raise FormatMismatch("No matching format", value=repr(value), formatter=self.format_name)

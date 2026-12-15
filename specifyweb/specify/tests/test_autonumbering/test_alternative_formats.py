@@ -35,6 +35,14 @@ def definitions(primary, alternative=''):
 
 
 class CatalogFormats(TestCase):
+    def test_abbreviations_must_be_unique(self):
+        xml = definitions('<field type="numeric" size="3"/>', '<field type="numeric" size="5"/>')[0]
+        formatter = read_formatter(ElementTree.fromstring(xml)[0])
+        with self.assertRaisesRegex(FormatMismatch, "Ambiguous"):
+            formatter.parse_input("7")
+        self.assertEqual(formatter.parse_input("007")[1], ("007",))
+        self.assertEqual(formatter.parse_input("1234")[1], ("01234",))
+
     def test_regex_sequence_bounds_and_strict_alternatives(self):
         xml = definitions(r'<field type="regex" inc="true" value="^ABC-\d{3}$"/>',
                           '<field type="regex" value="OLD-[0-9]+"/>')[0]
