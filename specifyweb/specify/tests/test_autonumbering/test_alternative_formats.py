@@ -58,8 +58,11 @@ class CatalogFormats(TestCase):
 
     def test_variable_width_regex_cannot_increment(self):
         xml = definitions('<field type="regex" inc="true" value="^MNHN[0-9]+$"/>')[0]
+        formatter = read_formatter(ElementTree.fromstring(xml)[0])
+        self.assertIsNone(formatter.autonumber_placeholder())
+        self.assertEqual(formatter.parse_input("MNHN123")[1], ("MNHN123",))
         with self.assertRaises(FormatMismatch):
-            read_formatter(ElementTree.fromstring(xml)[0])
+            formatter.parse_input("MNHN###")
 
 
     @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC))

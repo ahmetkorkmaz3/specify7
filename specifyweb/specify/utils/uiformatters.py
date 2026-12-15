@@ -465,8 +465,8 @@ def new_field(node) -> Field:
     pattern = field.value_regexp()
     match = re.fullmatch(r'([A-Za-z0-9 _-]*)(?:\[0-9\]|\\d)\{([1-9][0-9]{0,2})\}', pattern)
     if not match:
-        raise FormatMismatch("Expected a fixed-width numeric regex sequence",
-                             value=pattern, formatter='regex')
+        # Match the editor: unsupported sequence shapes stay manual regexes.
+        return field._replace(inc=False)
     prefix, width = match.groups()
     return RegexSequenceField(int(width), prefix + '#' * int(width), True, False)
 
