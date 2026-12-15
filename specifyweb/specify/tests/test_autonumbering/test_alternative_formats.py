@@ -35,6 +35,14 @@ def definitions(primary, alternative=''):
 
 
 class CatalogFormats(TestCase):
+    @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC))
+    @patch('specifyweb.specify.utils.uiformatters.Item.objects.filter')
+    def test_missing_collection_default_uses_schema_assignment(self, items, resource):
+        items.return_value.values_list.return_value.first.return_value = 'test'
+        collection = SimpleNamespace(catalognumformatname='', discipline=None)
+        self.assertEqual(get_catalognumber_format(collection, None, None).value(), '#########')
+        self.assertIsNone(get_catalognumber_format(collection, 'CatalogNumberString', None))
+
     def test_standalone_regex_preserves_group_numbers(self):
         xml = definitions(r'<field type="regex" value="([A-Z])\1"/>')[0]
         formatter = read_formatter(ElementTree.fromstring(xml)[0])

@@ -530,13 +530,23 @@ def get_uiformatter(
         if formatter is not None else None
     )
 
+def _catalog_default(collection):
+    default = collection.catalognumformatname
+    if not default:
+        default = Item.objects.filter(
+            container__discipline=collection.discipline, container__schematype=0,
+            container__name__iexact='CollectionObject', name__iexact='catalogNumber',
+        ).values_list('format', flat=True).first()
+    return default
+
+
 def get_catalognumber_format(
     collection, format_name: str | None, user
 ) -> UIFormatter | None:
     # An explicit unrestricted string format resolves to None. Only inherit
     # the collection format for missing definitions.
     xml, _, _ = get_app_resource(collection, user, "UIFormatters")
-    formatter = resolve_formatter(ElementTree.XML(xml), format_name, collection.catalognumformatname)
+    formatter = resolve_formatter(ElementTree.XML(xml), format_name, _catalog_default(collection))
     return (
         formatter._replace(model_name='CollectionObject', field_name='CatalogNumber')
         if formatter is not None else None
@@ -547,12 +557,7 @@ def catalog_formats(collection, user):
     """Resolve each assigned catalog format once, including type overrides."""
     xml, _, _ = get_app_resource(collection, user, 'UIFormatters')
     root = ElementTree.XML(xml)
-    default = collection.catalognumformatname
-    if not default:
-        default = Item.objects.filter(
-            container__discipline=collection.discipline, container__schematype=0,
-            container__name__iexact='CollectionObject', name__iexact='catalogNumber',
-        ).values_list('format', flat=True).first()
+    default = _catalog_default(collection)
     by_name = {default: resolve_formatter(root, default)}
     by_type = {None: by_name[default]}
     for cot in collection.cotypes.all():
