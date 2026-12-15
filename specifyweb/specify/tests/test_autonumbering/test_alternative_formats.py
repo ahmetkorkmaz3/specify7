@@ -35,6 +35,16 @@ def definitions(primary, alternative=''):
 
 
 class CatalogFormats(TestCase):
+    def test_standalone_regex_preserves_group_numbers(self):
+        xml = definitions(r'<field type="regex" value="([A-Z])\1"/>')[0]
+        formatter = read_formatter(ElementTree.fromstring(xml)[0])
+        self.assertEqual(formatter.parse_input("AA")[1], ("AA",))
+        with self.assertRaises(FormatMismatch):
+            formatter.parse_input("AB")
+        invalid = definitions('<field type="regex" value="("/>')[0]
+        with self.assertRaises(FormatMismatch):
+            read_formatter(ElementTree.fromstring(invalid)[0]).parse_input("AA")
+
     def test_abbreviations_must_be_unique(self):
         xml = definitions('<field type="numeric" size="3"/>', '<field type="numeric" size="5"/>')[0]
         formatter = read_formatter(ElementTree.fromstring(xml)[0])

@@ -104,7 +104,13 @@ class UIFormatter(NamedTuple):
     def _match(self, value: str, *, abbreviated=False) -> Sequence[str] | None:
         if not isinstance(value, str):
             return None
-        match = re.fullmatch(self.parse_regexp(abbreviated=abbreviated), value)
+        try:
+            # A wrapper capture would renumber backreferences in standalone regexes.
+            if len(self.fields) == 1 and isinstance(self.fields[0], RegexField):
+                return (value,) if re.fullmatch(self.fields[0].wild_or_value_regexp(), value) else None
+            match = re.fullmatch(self.parse_regexp(abbreviated=abbreviated), value)
+        except re.error as exc:
+            raise FormatMismatch("Invalid regular expression", value=repr(value), formatter=self.format_name) from exc
         if match is None:
             return None
         return tuple(
