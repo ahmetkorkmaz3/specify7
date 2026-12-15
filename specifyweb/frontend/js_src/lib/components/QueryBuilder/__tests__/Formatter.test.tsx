@@ -11,6 +11,7 @@ import { tables } from '../../DataModel/tables';
 import * as fieldFormatters from '../../FieldFormatters';
 import { fieldFormattersSpec } from '../../FieldFormatters/spec';
 import { xmlToSpec } from '../../Syncer/xmlUtils';
+import { IsQueryBasicContext } from '../Context';
 import { unParseQueryFields } from '../helpers';
 
 jest.mock('../../Formatters/formatters', () => ({
@@ -209,17 +210,23 @@ test('query inputs offer only formatters for their field', () => {
 
 test('catalogue numbers include formatter overrides from collection object types', () => {
   render(
-    <QueryFieldFormatSelection
-      field={tables.CollectionObject.strictGetLiteralField('catalogNumber')}
-      formatter="CatalogNumberNumericRegex"
-      variant={0}
-      onChange={jest.fn()}
-    />
+    <IsQueryBasicContext.Provider value>
+      <QueryFieldFormatSelection
+        field={tables.CollectionObject.strictGetLiteralField('catalogNumber')}
+        formatter="CatalogNumberNumericRegex"
+        variant={0}
+        onChange={jest.fn()}
+      />
+    </IsQueryBasicContext.Provider>
   );
   fireEvent.click(
     screen.getByRole('button', { name: queryText.chooseFormatter() })
   );
   expect(screen.getByRole('combobox')).toHaveValue('CatalogNumberNumericRegex');
+  expect(screen.getByRole('combobox')).toHaveAttribute(
+    'title',
+    '####[-A] (Tissue)'
+  );
   expect(screen.getByRole('combobox')).toHaveDisplayValue('####[-A] (Tissue)');
   expect(
     screen.getByRole('option', { name: '######### (Voucher) (default)' })

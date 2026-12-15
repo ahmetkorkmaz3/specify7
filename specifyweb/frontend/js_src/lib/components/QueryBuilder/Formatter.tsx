@@ -16,6 +16,7 @@ import { getUiFormatters } from '../FieldFormatters';
 import { fetchFormatters } from '../Formatters/formatters';
 import { customSelectElementBackground } from '../WbPlanView/CustomSelectElement';
 import { getTable } from '../DataModel/tables';
+import { IsQueryBasicContext } from './Context';
 import { getDefaultQueryFormat } from './helpers';
 
 type SimpleFormatter = {
@@ -177,6 +178,10 @@ function FormatSelect({
   }, [availableFormatters, formatSelectionRequest]);
 
   const id = useId('formatters-selection');
+  const isBasic = React.useContext(IsQueryBasicContext);
+  const selected = availableFormatters?.find(
+    ({ name }) => name === currentFormat
+  );
 
   return availableFormatters === undefined ? (
     typeof currentFormat === 'string' ? (
@@ -188,9 +193,7 @@ function FormatSelect({
         aria-controls={formatterSelectIsOpen ? id('list') : undefined}
         aria-label={queryText.chooseFormatter()}
         className={`${
-          availableFormatters.find(
-            (selected) => selected.name === currentFormat
-          )?.isDefault ||
+          selected?.isDefault ||
           currentFormat === undefined ||
           currentFormat === ''
             ? 'bg-white dark:bg-neutral-600'
@@ -202,10 +205,11 @@ function FormatSelect({
         {icons.cog}
       </Button.Small>
       {formatterSelectIsOpen && (
-        <div>
+        <div className={isBasic ? 'min-w-0 max-w-[min(45%,22rem)]' : undefined}>
           <Select
             aria-label={queryText.chooseFormatter()}
-            className={customSelectElementBackground}
+            title={selected?.title}
+            className={`${customSelectElementBackground} truncate`}
             disabled={handleChange === undefined}
             id={id('list')}
             value={currentFormat ?? ''}
@@ -235,9 +239,7 @@ function FormatSelect({
             ))}
             {currentFormat !== undefined &&
             currentFormat !== '' &&
-            !availableFormatters
-              .map(({ name }) => name)
-              .includes(currentFormat) ? (
+            !selected ? (
               <option key="invalidFormat" value={currentFormat}>
                 {queryText.invalidPicklistValue({ value: currentFormat })}
               </option>
