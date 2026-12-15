@@ -373,10 +373,6 @@ export function fieldFormatterToParser(
   formatter: UiFormatter
 ): Parser {
   const { hasAlternatives } = formatter;
-  const title = hasAlternatives
-    ? resourcesText.invalidFieldFormat()
-    : formsText.requiredFormat({ format: formatter.placeholder });
-
   const autoNumberingConfig = userPreferences.get(
     'form',
     'preferences',
@@ -391,6 +387,16 @@ export function fieldFormatterToParser(
     autoNumberingFields === undefined ||
     autoNumberingFields.includes(field.name ?? '');
   const canAutoNumber = formatter.canAutonumber() && autoNumberingEnabled;
+  const fieldFormats = formatter.usesSegmentedInput
+    ? formatter.fieldFormats(autoNumberingEnabled)
+    : undefined;
+  const title =
+    hasAlternatives && fieldFormats
+      ? [
+          resourcesText.invalidFieldFormat(),
+          ...fieldFormats.map(({ label }) => `• ${label}`),
+        ].join('\n')
+      : formsText.requiredFormat({ format: formatter.placeholder });
 
   return {
     // A native pattern for the primary format would reject other valid formats.
@@ -416,9 +422,7 @@ export function fieldFormatterToParser(
       ? undefined
       : (value: unknown): string => formatter.canonicalize(value as RA<string>),
     value: canAutoNumber ? formatter.defaultValue : undefined,
-    ...(formatter.usesSegmentedInput
-      ? { fieldFormats: formatter.fieldFormats(autoNumberingEnabled) }
-      : {}),
+    ...(fieldFormats ? { fieldFormats } : {}),
   };
 }
 

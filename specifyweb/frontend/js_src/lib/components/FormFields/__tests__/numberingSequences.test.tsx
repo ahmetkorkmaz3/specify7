@@ -165,6 +165,9 @@ test('manual regex entries validate against the complete field', async () => {
   await user.type(input, '4');
   await user.tab();
   expect(input).toBeInvalid();
+  expect((input as HTMLInputElement).validationMessage).toContain(
+    '• DEMO-TOL-####\n• DEMO-OLD-###\n• REF-999\n• DEMO-TOL-999'
+  );
   await user.type(input, '{backspace}');
   await user.tab();
   expect(input).toBeValid();
@@ -358,4 +361,7 @@ test('an XML cell can opt out while retaining full-value validation', async () =
   await user.type(input, 'invalid');
   await user.tab();
   expect(input).toBeInvalid();
+  expect((input as HTMLInputElement).validationMessage).toContain(
+    '• DEMO-TOL-####\n• DEMO-OLD-###\n• REF-999\n• DEMO-TOL-999'
+  );
 });
