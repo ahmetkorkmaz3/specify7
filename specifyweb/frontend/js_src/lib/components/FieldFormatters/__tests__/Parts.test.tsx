@@ -55,6 +55,25 @@ test('multiple formats generate numbers in definition order', () => {
   expect(current.alternatives).toHaveLength(1);
 });
 
+test('external numeric formatters inherit CollectionObject scoping', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats><format name="CatalogNumberNumeric" system="true">
+      <external>CatalogNumberUIFieldFormatter</external>
+      <alternative><field type="constant" value="A-" size="2"/><field type="numeric" size="3"/></alternative>
+      <alternative><field type="regex" value="B-[0-9]{3}" size="5"/></alternative>
+    </format></formats>`,
+    'text/xml'
+  );
+  const [formatter] = xmlToSpec(
+    xml.documentElement,
+    fieldFormattersSpec()
+  ).fieldFormatters;
+  render(<FieldFormatterParts fieldFormatter={[formatter, jest.fn()]} />);
+  const boxes = screen.getAllByRole('checkbox');
+  expect(boxes).toHaveLength(2);
+  boxes.forEach((box) => expect(box).toBeEnabled());
+});
+
 test('backreferences in alternatives cannot be checked for overlap', () => {
   const xml = new DOMParser().parseFromString(
     '<formats><format name="CatalogNumberNumeric" system="true"><external>CatalogNumberUIFieldFormatter</external><alternative><field type="regex" value="(MNHN)-\\1-[0-9]{4}" pattern="MNHN-MNHN-0412" size="14"/></alternative></format></formats>',

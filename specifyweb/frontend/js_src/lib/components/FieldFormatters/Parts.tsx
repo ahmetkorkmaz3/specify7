@@ -40,7 +40,9 @@ export function FieldFormatterParts({
 }): JSX.Element {
   const isReadOnly = React.useContext(ReadOnlyContext);
 
-  const { parts, alternatives, external, table } = fieldFormatter;
+  const { parts, alternatives, external } = fieldFormatter;
+  const table =
+    fieldFormatter.table ?? resolveFieldFormatter(fieldFormatter, 0)?.table;
   const formats: FieldFormatter['alternatives'] = [{ parts }, ...alternatives];
   const conflict = React.useMemo(
     () => formatConflict(fieldFormatter),
