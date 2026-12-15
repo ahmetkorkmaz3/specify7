@@ -65,8 +65,10 @@ export function SegmentedField({
         onFocus={(event) => event.currentTarget.select()}
         onValueChange={(text) => handleChange(text, false)}
         onBlur={(event) => {
-          handleChange(event.currentTarget.value);
-          setTextMode(false);
+          const text = event.currentTarget.value;
+          handleChange(text);
+          // Keep the touched input and its custom validity until it can be segmented.
+          if (text === '' || resolveSegments(formats, text)) setTextMode(false);
         }}
       />
     );

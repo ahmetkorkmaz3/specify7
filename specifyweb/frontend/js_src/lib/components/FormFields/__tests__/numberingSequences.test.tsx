@@ -22,7 +22,8 @@ function renderField(
   required = false,
   external?: FieldFormatter['external'],
   cellXml?: string,
-  inheritedPattern?: RegExp
+  inheritedPattern?: RegExp,
+  singleFormat = false
 ) {
   const resource = new tables.Accession.Resource(
     existing === undefined ? {} : { id: 1, text1: existing },
@@ -51,7 +52,11 @@ function renderField(
   const parser = fieldFormatterToParser(
     field,
     resolveFieldFormatter(
-      external ? { ...definition, external } : definition,
+      singleFormat
+        ? { ...definition, alternatives: [] }
+        : external
+          ? { ...definition, external }
+          : definition,
       0
     )!
   );
@@ -391,3 +396,31 @@ test('an inherited native pattern cannot mask the accepted formats', async () =>
   expect(screen.getByRole('textbox')).toHaveValue('007');
   expect(screen.getByRole('textbox')).toBeValid();
 });
+
+test.each([true, false])(
+  'invalid full-text edits remain highlighted after blur (single format: %s)',
+  async (singleFormat) => {
+    const { user } = renderField(
+      'DEMO-TOL-0007',
+      false,
+      undefined,
+      undefined,
+      undefined,
+      singleFormat
+    );
+    await user.dblClick(screen.getByRole('textbox'));
+    await user.keyboard('asdfa');
+    await user.tab();
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input).toHaveValue('asdfa');
+    expect(input).toBeInvalid();
+    expect(input).not.toHaveClass('not-touched');
+    expect(input.validationMessage).toContain('DEMO-TOL-####');
+    await user.click(input);
+    input.select();
+    await user.paste('DEMO-TOL-0007');
+    await user.tab();
+    expect(screen.getByRole('textbox')).toHaveValue('0007');
+    expect(screen.getByRole('textbox')).toBeValid();
+  }
+);
