@@ -264,6 +264,30 @@ class TestFieldFormats(ApiTests):
         })
         self.assertEqual((obj.accessionnumber, obj.text1), ("ACC-501", "ACC-021"))
 
+    @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=("""
+        <formats><format name="GiftNumber" class="Gift" fieldname="giftNumber">
+          <field type="alphanumeric" size="1" value="G"/>
+          <field type="separator" size="1" value="-"/>
+          <field type="numeric" size="3" inc="true"/>
+          <alternative><field type="regex" size="12" value="^MNHN[0-9]{8}$" inc="true"/></alternative>
+        </format></formats>
+    """, 'text/xml', None))
+    def test_gift_number_regex_alternative(self, resource):
+        container = Splocalecontainer.objects.create(
+            discipline=self.discipline, schematype=0, name='gift',
+        )
+        Splocalecontaineritem.objects.create(container=container, name='giftNumber', format='GiftNumber')
+
+        def create(number):
+            return post_resource(self.collection, self.agent, 'gift', {
+                'discipline': uri_for_model('discipline', self.discipline.id),
+                'giftnumber': number,
+            }).giftnumber
+
+        self.assertEqual(create('MNHN########'), 'MNHN00000001')
+        self.assertEqual(create('G-###'), 'G-001')
+        self.assertEqual(create('MNHN########'), 'MNHN00000002')
+
     def test_reused_formatter_validates_the_edited_field(self):
         obj = post_resource(self.collection, self.agent, "accession", {
             "division": uri_for_model("division", self.division.id),
