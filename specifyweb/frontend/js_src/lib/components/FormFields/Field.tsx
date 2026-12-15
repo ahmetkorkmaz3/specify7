@@ -146,6 +146,24 @@ function Field({
 
   const isCatNumberField = field?.name === 'catalogNumber';
 
+  // Type changes can replace the formatter without emitting a catalogNumber change.
+  const [, refreshFormatter] = React.useReducer(
+    (version: number) => version + 1,
+    0
+  );
+  React.useEffect(
+    () =>
+      isCO && isCatNumberField
+        ? resourceOn(
+            resource,
+            'change:collectionObjectType',
+            refreshFormatter,
+            false
+          )
+        : undefined,
+    [resource, isCO, isCatNumberField]
+  );
+
   // Check if collection pref wants to inherit primary cat num for empty CO cat num sibilings inside of a COG
   const [displayPrimaryCatNumberPref] = collectionPreferences.use(
     'catalogNumberInheritance',
@@ -268,7 +286,7 @@ function Field({
     return input;
   return (
     <SegmentedField
-      key={resource?.cid}
+      key={`${resource?.cid}-${parser.title}`}
       id={id}
       name={name}
       formats={parser.fieldFormats}

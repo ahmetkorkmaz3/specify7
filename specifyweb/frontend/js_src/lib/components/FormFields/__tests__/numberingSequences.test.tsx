@@ -424,3 +424,50 @@ test.each([true, false])(
     expect(screen.getByRole('textbox')).toBeValid();
   }
 );
+
+test.each([undefined, 1])(
+  'the catalogue number editor follows Collection Object Type changes (record id %s)',
+  (id) => {
+    const resource = new tables.CollectionObject.Resource(
+      { id },
+      { noBusinessRules: true }
+    );
+    const field =
+      tables.CollectionObject.strictGetLiteralField('catalogNumber');
+    mount(
+      <UiField
+        field={field}
+        id="number"
+        name="catalogNumber"
+        resource={resource}
+      />
+    );
+    const switchType = (typeId: number) => {
+      act(() => {
+        resource.set(
+          'collectionObjectType',
+          new tables.CollectionObjectType.Resource({ id: typeId })
+        );
+        // Mirror the silent reset performed by the new-record business rule.
+        if (resource.isNew())
+          resource.set('catalogNumber', null, { silent: true });
+      });
+    };
+    switchType(2);
+    expect(screen.getAllByRole('textbox')[1]).toHaveAttribute(
+      'placeholder',
+      '######'
+    );
+    switchType(3);
+    expect(screen.getByRole('textbox')).toHaveAttribute(
+      'placeholder',
+      '####[-A]'
+    );
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    switchType(2);
+    expect(screen.getAllByRole('textbox')[1]).toHaveAttribute(
+      'placeholder',
+      '######'
+    );
+  }
+);
