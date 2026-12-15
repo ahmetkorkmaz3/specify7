@@ -17,7 +17,7 @@ from specifyweb.specify.models import (
 )
 from specifyweb.specify.tests.test_api import ApiTests
 from specifyweb.specify.utils.uiformatters import (
-    AutonumberOverflowException, FormatMismatch, get_catalognumber_format, read_formatter,
+    AutonumberOverflowException, FormatMismatch, get_catalognumber_format, get_uiformatter, read_formatter,
 )
 
 
@@ -287,6 +287,20 @@ class TestFieldFormats(ApiTests):
         self.assertEqual(create('MNHN########'), 'MNHN00000001')
         self.assertEqual(create('G-###'), 'G-001')
         self.assertEqual(create('MNHN########'), 'MNHN00000002')
+
+    def test_query_formatter_overrides_field_assignment(self):
+        from specifyweb.backend.stored_queries.query_ops import QueryOps
+
+        with patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=("""
+            <formats><format name="Other" class="Accession" fieldname="accessionNumber">
+              <field type="constant" size="2" value="B-"/>
+              <field type="numeric" size="4"/>
+            </format></formats>
+        """, 'text/xml', None)):
+            selected = get_uiformatter(self.collection, 'Accession', 'accessionNumber', 'Other')
+            self.assertEqual(QueryOps(selected).format('B-7'), 'B-0007')
+        default = get_uiformatter(self.collection, 'Accession', 'accessionNumber')
+        self.assertEqual(QueryOps(default).format('OLD-7'), 'OLD-007')
 
     def test_reused_formatter_validates_the_edited_field(self):
         obj = post_resource(self.collection, self.agent, "accession", {

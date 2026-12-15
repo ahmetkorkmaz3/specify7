@@ -518,12 +518,10 @@ def get_uiformatter(
     user=None,
 ) -> UIFormatter | None:
 
-    if tablename.lower() == "collectionobject" and fieldname.lower() == "catalognumber":
-        formatter = (
-            get_uiformatter_by_name(collection, user, format_name)
-            if format_name is not None
-            else get_catalognumber_format(collection, None, user)
-        )
+    if format_name:
+        formatter = get_uiformatter_by_name(collection, user, format_name)
+    elif tablename.lower() == "collectionobject" and fieldname.lower() == "catalognumber":
+        formatter = get_catalognumber_format(collection, None, user)
     else:
         try:
             field_format = Item.objects.get(
