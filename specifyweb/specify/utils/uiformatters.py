@@ -138,6 +138,12 @@ class UIFormatter(NamedTuple):
         if match is not None:
             return match
 
+        # A standalone regex sequence selects numbers, but manual identifiers
+        # remain literal. Explicit alternatives still define a closed set.
+        if (isinstance(value, str) and not self.alternatives and len(self.fields) == 1
+                and isinstance(self.fields[0], RegexSequenceField)):
+            return self, (value,)
+
         # Prefer any exact alternative to expanding abbreviated numeric parts.
         for variant in self.variants():
             parts = variant._match(value, abbreviated=True)
@@ -217,23 +223,27 @@ class UIFormatter(NamedTuple):
 
     def fill_vals_after(self, prior: str) -> list[str]:
 
-        def inc_val(size: int, val: str) -> str:
+        def inc_val(field: Field, val: str) -> str:
+            size = field.size
+            prefix = ''
+            if isinstance(field, RegexSequenceField):
+                prefix, val = val[:-size], val[-size:]
             format_code = f"%0{size}d"
             new_val = format_code % (1 + int(val))
             if len(new_val) > size:
                 raise AutonumberOverflowException(
                     'created value: %s longer than limit: %d current max: %s' %
                     (new_val, size, prior))
-            return new_val
+            return prefix + new_val
 
         return [
-            inc_val(field.size, val) if field.inc else val
+            inc_val(field, val) if field.inc else val
             for field, val in zip(self.fields, self.parse(prior))
         ]
 
     def fill_vals_no_prior(self, vals: Sequence[str]) -> list[str]:
         return [
-            "1".zfill(field.size) if field.is_wild(val) else val
+            field.first_value() if field.is_wild(val) else val
             for field, val in zip(self.fields, vals)
         ]
 
@@ -265,6 +275,9 @@ class Field(NamedTuple):
 
     def can_autonumber(self) -> bool:
         return self.inc or self.by_year
+
+    def first_value(self) -> str:
+        return "1".zfill(self.size)
 
     def wild_regexp(self) -> str:
         return re.escape(self.value)
@@ -318,6 +331,19 @@ class RegexField(Field):
         if pattern.endswith('$'):
             pattern = pattern[:-1]
         return pattern
+
+class RegexSequenceField(Field):
+    """One literal prefix and an exact-width ASCII decimal suffix."""
+
+    def value_regexp(self) -> str:
+        return re.escape(self.value[:-self.size]) + f'[0-9]{{{self.size}}}'
+
+    def is_wild(self, value: str) -> bool:
+        return value == self.value
+
+    def first_value(self) -> str:
+        return self.value[:-self.size] + super().first_value()
+
 
 class AlphaField(Field):
     def value_regexp(self) -> str:
@@ -443,11 +469,21 @@ def new_field(node) -> Field:
         'regex': RegexField,
         'separator': SeparatorField
         }[node.attrib['type']]
-    return Field(
+    field = Field(
         size = int(node.attrib['size']) if 'size' in node.attrib else None,
         value = node.attrib.get('value', None),
         inc = node.attrib.get('inc', 'false') == 'true',
         by_year = node.attrib.get('byyear', node.attrib.get('byYear')) == 'true')
+    if not isinstance(field, RegexField) or not field.inc:
+        return field
+    pattern = field.value_regexp()
+    match = re.fullmatch(r'([A-Za-z0-9 _-]*)(?:\[0-9\]|\\d)\{([1-9][0-9]{0,2})\}', pattern)
+    if not match:
+        raise FormatMismatch("Expected a fixed-width numeric regex sequence",
+                             value=pattern, formatter='regex')
+    prefix, width = match.groups()
+    return RegexSequenceField(int(width), prefix + '#' * int(width), True, False)
+
 
 def get_uiformatters(collection, obj, user, field_names: set[str] | None = None) -> list[UIFormatter]:
     tablename = obj.__class__.__name__

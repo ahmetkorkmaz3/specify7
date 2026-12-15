@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from specifyweb.backend.workbench.upload.parsing import WorkBenchParseFailure, parse_value
 from specifyweb.backend.workbench.upload.scoping import extend_columnoptions
@@ -15,7 +16,9 @@ from specifyweb.specify.models import (
     Spappresourcedir, Splocalecontainer, Splocalecontaineritem,
 )
 from specifyweb.specify.tests.test_api import ApiTests
-from specifyweb.specify.utils.uiformatters import FormatMismatch, get_catalognumber_format
+from specifyweb.specify.utils.uiformatters import (
+    AutonumberOverflowException, FormatMismatch, get_catalognumber_format, read_formatter,
+)
 
 
 NUMERIC = '<external>CatalogNumberUIFieldFormatter</external>'
@@ -32,6 +35,25 @@ def definitions(primary, alternative=''):
 
 
 class CatalogFormats(TestCase):
+    def test_regex_sequence_bounds_and_strict_alternatives(self):
+        xml = definitions(r'<field type="regex" inc="true" value="^ABC-\d{3}$"/>',
+                          '<field type="regex" value="OLD-[0-9]+"/>')[0]
+        formatter = read_formatter(ElementTree.fromstring(xml)[0])
+        self.assertEqual(formatter.autonumber_placeholder(), 'ABC-###')
+        self.assertEqual(formatter.fill_vals_no_prior(['ABC-###']), ['ABC-001'])
+        self.assertEqual(formatter.fill_vals_after('ABC-009'), ['ABC-010'])
+        with self.assertRaises(AutonumberOverflowException):
+            formatter.fill_vals_after('ABC-999')
+        self.assertEqual(formatter.parse_input('OLD-12')[1], ('OLD-12',))
+        with self.assertRaises(FormatMismatch):
+            formatter.parse_input('ABC-12')
+
+    def test_variable_width_regex_cannot_increment(self):
+        xml = definitions('<field type="regex" inc="true" value="^MNHN[0-9]+$"/>')[0]
+        with self.assertRaises(FormatMismatch):
+            read_formatter(ElementTree.fromstring(xml)[0])
+
+
     @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC))
     def test_string_override_disables_numeric_inheritance(self, resource):
         collection = SimpleNamespace(catalognumformatname='test')
@@ -89,6 +111,17 @@ class TestCatalogNumberFormats(ApiTests):
             "collection": uri_for_model("collection", self.collection.id),
             "catalognumber": value,
         })
+
+    @patch('specifyweb.specify.utils.uiformatters.get_app_resource',
+           return_value=definitions('<field type="regex" inc="true" value="^MNHN[0-9]{8}$"/>'))
+    def test_regex_sequence_ignores_manual_identifiers(self, resource):
+        formatter = get_catalognumber_format(self.collection, 'test', self.specifyuser)
+        self.assertEqual(formatter.autonumber_placeholder(), 'MNHN########')
+        for value in ('MNHN00000001', 'MNHN-A-123', 'MNHN9999', 'MNHN999999999',
+                      'OTHER99999999', 'mnhn99999999', 'MNHN99999999X', 'MNHN####'):
+            self.assertEqual(self.create_object(value).catalognumber, value)
+        self.assertEqual(self.create_object('MNHN########').catalognumber, 'MNHN00000002')
+        self.assertFalse(formatter.needs_autonumber(formatter.parse_input('MNHN########\n')[1]))
 
     def test_padded_create_update_and_workbench(self):
         with patch('specifyweb.specify.utils.uiformatters.get_app_resource',
