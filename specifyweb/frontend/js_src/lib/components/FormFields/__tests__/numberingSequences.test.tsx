@@ -23,7 +23,7 @@ function renderField(
   external?: FieldFormatter['external'],
   cellXml?: string,
   inheritedPattern?: RegExp,
-  layout: 'single' | 'mixed' | 'multiple' = 'multiple'
+  layout: 'mixed' | 'multiple' | 'nested' | 'single' = 'multiple'
 ) {
   const resource = new tables.Accession.Resource(
     existing === undefined ? {} : { id: 1, text1: existing },
@@ -32,12 +32,17 @@ function renderField(
   const xml = new DOMParser().parseFromString(
     `<formats><format name="Test" system="false" class="Accession" fieldName="text1">
       ${
-        layout === 'mixed'
+        layout === 'nested'
           ? `
+      <field type="constant" size="4" value="REF-"/><field type="regex" size="3" value="[0-9]{1,3}" pattern="999"/>
+      <alternative><field type="constant" size="5" value="REF-1"/><field type="numeric" size="4"/></alternative>
+      `
+          : layout === 'mixed'
+            ? `
       <field type="alphanumeric" size="1" value="F"/><field type="separator" size="1" value="-"/><field type="numeric" size="6" inc="true"/>
       <alternative><field type="constant" size="5" value="FISH-"/><field type="numeric" size="9" inc="true"/></alternative>
       `
-          : `
+            : `
       <field type="constant" size="9" value="DEMO-TOL-"/>
       <field type="numeric" size="4" inc="true"/>
       <alternative><field type="constant" size="9" value="DEMO-OLD-"/><field type="numeric" size="3" inc="true"/></alternative>
@@ -283,6 +288,23 @@ test('preview zeros stay outside the input while the record is ready to save', a
   await user.clear(input);
   expect(input).toHaveValue('');
   expect(resource.get('text1')).toBe('HERP-#########');
+});
+
+test('partial digits cannot switch to a shorter prefix', async () => {
+  const { resource, user } = renderField(
+    'REF-12345',
+    false,
+    undefined,
+    undefined,
+    undefined,
+    'nested'
+  );
+  const input = screen.getByRole('textbox');
+  expect(input).toHaveValue('2345');
+  await user.clear(input);
+  await user.type(input, '2');
+  expect(resource.get('text1')).toBe('REF-10002');
+  expect(input).toHaveValue('2');
 });
 
 test('a valid shorter alternative takes priority over numeric padding', async () => {

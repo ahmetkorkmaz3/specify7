@@ -21,6 +21,13 @@ type Draft = {
   readonly preview?: { readonly index: number; readonly zeros: string };
 };
 
+function sameLayout(left: Format, right: Format | undefined): boolean {
+  return (
+    left.literals.length === right?.literals.length &&
+    left.literals.every((part, index) => part === right.literals[index])
+  );
+}
+
 export function SegmentedField({
   formats,
   value,
@@ -78,20 +85,16 @@ export function SegmentedField({
       ? draft
       : undefined;
   if (!resolved && !pending && value !== '') return fallback;
-  // A partial edit can already match a shorter layout.
+  // A partial edit can match a different prefix before padding is complete.
   const active =
-    pending && pending.values.length !== resolved?.values.length
+    pending && !sameLayout(pending.format, resolved?.format)
       ? pending
       : resolved;
   const { format, values } = active ?? {
     format: formats[0],
     values: formats[0].slots.map(() => ''),
   };
-  const compatible = formats.filter(
-    (other) =>
-      other.literals.length === format.literals.length &&
-      other.literals.every((part, index) => part === format.literals[index])
-  );
+  const compatible = formats.filter((other) => sameLayout(other, format));
   // An editable prefix has no fixed token to show in an inline selector.
   const pickLayout =
     compatible.length !== formats.length &&
@@ -126,7 +129,7 @@ export function SegmentedField({
     // An exact match (including a shorter alternative) wins over padding.
     // Store the complete number immediately for validation and keyboard saves.
     if (/^[0-9]+$/u.test(text)) {
-      const exact = resolveSegments(formats, join(format, updated));
+      const exact = resolveSegments(compatible, join(format, updated));
       // The built-in numeric formatter accepts short input and canonicalizes
       // it to nine digits. Its exact matches still need a padding preview.
       if (exact && exact.format.slots[index]?.canonicalize(text) === text)
