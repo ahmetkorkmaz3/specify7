@@ -21,6 +21,7 @@ import type { FieldFormatter, FieldFormatterPart } from './spec';
 import {
   fieldFormatterTypesWithForcedSize,
   normalizeFieldFormatterPart,
+  regexSequenceMask,
 } from './spec';
 
 const emptyPart: FieldFormatterPart = {
@@ -173,6 +174,8 @@ function Part({
 }): JSX.Element {
   const isReadOnly = React.useContext(ReadOnlyContext);
 
+  const mask =
+    part.type === 'regex' ? regexSequenceMask(part.placeholder) : undefined;
   const enforcePlaceholderSize = fieldFormatterTypesWithForcedSize.has(
     part.type as 'constant'
   );
@@ -206,7 +209,9 @@ function Part({
       <td>
         <Input.Integer
           aria-label={commonText.size()}
-          disabled={enforcePlaceholderSize}
+          disabled={
+            enforcePlaceholderSize || (mask !== undefined && part.autoIncrement)
+          }
           isReadOnly={isReadOnly}
           max={maxSize}
           min={1}
@@ -257,17 +262,32 @@ function Part({
         )}
       </td>
       <td>
-        {part.type === 'numeric' ? (
+        {part.type === 'regex' && (
+          <Input.Text
+            aria-label={resourcesText.pattern()}
+            isReadOnly={isReadOnly}
+            placeholder={resourcesText.pattern()}
+            required={!part.autoIncrement}
+            disabled={part.autoIncrement}
+            value={part.autoIncrement ? mask : (part.regexPlaceholder ?? '')}
+            onValueChange={(regexPlaceholder): void =>
+              handleChange({
+                ...part,
+                regexPlaceholder,
+              })
+            }
+          />
+        )}
+        {part.type === 'numeric' || mask !== undefined ? (
           <Label.Inline>
             <Input.Checkbox
               checked={part.autoIncrement}
               disabled={table?.getScopingRelationship() === undefined}
               isReadOnly={isReadOnly}
               onValueChange={(autoIncrement): void =>
-                handleChange({
-                  ...part,
-                  autoIncrement,
-                })
+                handleChange(
+                  normalizeFieldFormatterPart({ ...part, autoIncrement })
+                )
               }
             />
             {formsText.autoNumber()}
@@ -286,20 +306,6 @@ function Part({
             />
             {formsText.autoNumberByYear()}
           </Label.Inline>
-        ) : part.type === 'regex' ? (
-          <Input.Text
-            aria-label={resourcesText.pattern()}
-            isReadOnly={isReadOnly}
-            placeholder={resourcesText.pattern()}
-            required
-            value={part.regexPlaceholder ?? ''}
-            onValueChange={(regexPlaceholder): void =>
-              handleChange({
-                ...part,
-                regexPlaceholder,
-              })
-            }
-          />
         ) : undefined}
       </td>
       <td>
