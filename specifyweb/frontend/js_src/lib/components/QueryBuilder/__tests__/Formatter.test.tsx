@@ -208,30 +208,39 @@ test('query inputs offer only formatters for their field', () => {
   expect(onChange).toHaveBeenCalledWith('AccessionNumberByYear', 0);
 });
 
-test('catalogue numbers include formatter overrides from collection object types', () => {
-  render(
-    <IsQueryBasicContext.Provider value>
-      <QueryFieldFormatSelection
-        field={tables.CollectionObject.strictGetLiteralField('catalogNumber')}
-        formatter="CatalogNumberNumericRegex"
-        variant={0}
-        onChange={jest.fn()}
-      />
-    </IsQueryBasicContext.Provider>
+test('only Basic View constrains the catalogue format picker and keeps the full label accessible', () => {
+  const picker = (
+    <QueryFieldFormatSelection
+      field={tables.CollectionObject.strictGetLiteralField('catalogNumber')}
+      formatter="CatalogNumberNumericRegex"
+      variant={0}
+      onChange={jest.fn()}
+    />
+  );
+  const { rerender } = render(
+    <IsQueryBasicContext.Provider value>{picker}</IsQueryBasicContext.Provider>
   );
   fireEvent.click(
     screen.getByRole('button', { name: queryText.chooseFormatter() })
   );
-  expect(screen.getByRole('combobox')).toHaveValue('CatalogNumberNumericRegex');
-  expect(screen.getByRole('combobox')).toHaveAttribute(
-    'title',
-    '####[-A] (Tissue)'
-  );
-  expect(screen.getByRole('combobox')).toHaveDisplayValue('####[-A] (Tissue)');
+  const select = screen.getByRole('combobox');
+  expect(select.parentElement).toHaveClass('min-w-0', 'max-w-[min(45%,22rem)]');
+  expect(select).toHaveClass('truncate');
+  expect(select).toHaveValue('CatalogNumberNumericRegex');
+  expect(select).toHaveAttribute('title', '####[-A] (Tissue)');
+  expect(select).toHaveDisplayValue('####[-A] (Tissue)');
   expect(
     screen.getByRole('option', { name: '######### (Voucher) (default)' })
   ).toBeEnabled();
   expect(screen.getAllByRole('option')).toHaveLength(4);
+  rerender(
+    <IsQueryBasicContext.Provider value={false}>
+      {picker}
+    </IsQueryBasicContext.Provider>
+  );
+  const expanded = screen.getByRole('combobox');
+  expect(expanded.parentElement).not.toHaveClass('max-w-[min(45%,22rem)]');
+  expect(expanded).toHaveDisplayValue('####[-A] (Tissue)');
 });
 
 test('alternative inputs save the shared formatter name', () => {
