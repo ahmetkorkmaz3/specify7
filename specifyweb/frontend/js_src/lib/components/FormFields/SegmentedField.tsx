@@ -30,6 +30,7 @@ export function SegmentedField({
   maxLength,
   validationRef,
   onChange: handleChange,
+  onDoubleClick: handleDoubleClick,
   fallback,
 }: {
   readonly formats: Formats;
@@ -40,6 +41,7 @@ export function SegmentedField({
   readonly maxLength?: number;
   readonly validationRef: React.RefCallback<HTMLInputElement>;
   readonly onChange: (value: string, reportErrors?: boolean) => void;
+  readonly onDoubleClick: () => void;
   readonly fallback: JSX.Element;
 }): JSX.Element {
   // Keep partial edits local to their layout until the full value matches again.
@@ -128,6 +130,7 @@ export function SegmentedField({
       className="segmented-field flex min-w-0 flex-wrap items-stretch overflow-hidden rounded border border-gray-400 bg-[color:var(--field-background)] shadow-sm focus-within:border-brand-400 dark:border-neutral-600"
       role="group"
       aria-label={schemaText.fieldFormat()}
+      onDoubleClick={handleDoubleClick}
       onPaste={(event) => {
         const pasted = event.clipboardData.getData('text/plain').trim();
         const match = resolveSegments(formats, pasted);

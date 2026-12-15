@@ -280,3 +280,18 @@ test('the built-in numeric formatter previews its canonical width', async () => 
   await user.tab();
   expect(input).toHaveValue('000000010');
 });
+
+test('double-clicking a segment copies the complete formatted value', async () => {
+  const { user, resource } = renderField('YR-2022/123');
+  const [year, number] = screen.getAllByRole('textbox');
+  await navigator.clipboard.writeText('previous');
+  await user.click(year);
+  expect(await navigator.clipboard.readText()).toBe('previous');
+  await user.dblClick(year);
+  expect(await navigator.clipboard.readText()).toBe('YR-2022/123');
+  await user.clear(number);
+  await user.type(number, '7');
+  await user.dblClick(number);
+  expect(await navigator.clipboard.readText()).toBe('YR-2022/007');
+  expect(resource.get('text1')).toBe('YR-2022/007');
+});

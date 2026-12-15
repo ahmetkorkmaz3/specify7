@@ -14,6 +14,7 @@ import { resourceOn } from '../DataModel/resource';
 import type { LiteralField, Relationship } from '../DataModel/specifyField';
 import { raise } from '../Errors/Crash';
 import { fetchPathAsString } from '../Formatters/formatters';
+import { copyTextToClipboard } from '../Molecules/Copy';
 import { collectionPreferences } from '../Preferences/collectionPreferences';
 import { userPreferences } from '../Preferences/userPreferences';
 import { SegmentedField } from './SegmentedField';
@@ -218,6 +219,16 @@ function Field({
   const { placeholder: parserPlaceholder, ...restValidationAttributes } =
     validationAttributes;
 
+  const text = value?.toString() ?? '';
+  const copyFormattedValue = (): void => {
+    if (
+      text !== '' &&
+      !isInSearchDialog &&
+      (parser.fieldFormats !== undefined ||
+        field?.getUiFormatter(resource) !== undefined)
+    )
+      void copyTextToClipboard(text);
+  };
   const input = (
     <Input.Generic
       forwardRef={validationRef}
@@ -231,7 +242,8 @@ function Field({
       isReadOnly={isReadOnly}
       required={'required' in validationAttributes && !isInSearchDialog}
       tabIndex={isReadOnly ? -1 : undefined}
-      value={value?.toString() ?? ''}
+      value={text}
+      onDoubleClick={copyFormattedValue}
       onBlur={
         isReadOnly ? undefined : ({ target }): void => updateValue(target.value)
       }
@@ -259,7 +271,8 @@ function Field({
       id={id}
       name={name}
       formats={parser.fieldFormats}
-      value={value?.toString() ?? ''}
+      value={text}
+      onDoubleClick={copyFormattedValue}
       validationRef={validationRef}
       maxLength={parser.maxLength}
       required={parser.required}
