@@ -6,6 +6,7 @@ import { schemaText } from '../../localization/schema';
 import type { RA } from '../../utils/types';
 import { replaceItem } from '../../utils/utils';
 import { Input, Select } from '../Atoms/Form';
+import { userPreferences } from '../Preferences/userPreferences';
 import type { Format, Formats } from './segments';
 import {
   fixedChoices,
@@ -45,6 +46,12 @@ export function SegmentedField({
   // Keep partial edits local to their layout until the full value matches again.
   const [draft, setDraft] = React.useState<Draft>();
   const [textMode, setTextMode] = React.useState(false);
+  const [richFormatting] = userPreferences.use(
+    'form',
+    'ui',
+    'richFieldFormatting'
+  );
+  if (!richFormatting) return fallback;
   if (textMode)
     return (
       <Input.Text

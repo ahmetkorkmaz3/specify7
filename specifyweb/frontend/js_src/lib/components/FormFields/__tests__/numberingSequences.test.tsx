@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import React from 'react';
 
 import { localized } from '../../../utils/types';
@@ -9,6 +9,7 @@ import { tables } from '../../DataModel/tables';
 import { resolveFieldFormatter } from '../../FieldFormatters';
 import type { FieldFormatter } from '../../FieldFormatters/spec';
 import { fieldFormattersSpec } from '../../FieldFormatters/spec';
+import { userPreferences } from '../../Preferences/userPreferences';
 import { xmlToSpec } from '../../Syncer/xmlUtils';
 import { UiField } from '../Field';
 
@@ -294,6 +295,30 @@ test('double-click selects the full text for native copy and paste until blur', 
   await user.paste('DEMO-OLD-007');
   expect(input).toHaveValue('DEMO-OLD-007');
   await user.tab();
+  expect(screen.getByRole('textbox')).toHaveValue('007');
+  expect(screen.getAllByRole('combobox')[1]).toHaveDisplayValue('OLD-');
+  expect(resource.get('text1')).toBe('DEMO-OLD-007');
+});
+
+test('rich formatting can be toggled without changing the stored identifier', async () => {
+  const { user, resource } = renderField();
+  const toggle = (enabled: boolean) =>
+    act(() => {
+      userPreferences.set('form', 'ui', 'richFieldFormatting', enabled);
+    });
+  try {
+    toggle(false);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveValue('DEMO-TOL-####');
+    await user.clear(input);
+    await user.type(input, 'DEMO-OLD-007');
+    await user.tab();
+    expect(input).toBeValid();
+    expect(resource.get('text1')).toBe('DEMO-OLD-007');
+  } finally {
+    toggle(true);
+  }
   expect(screen.getByRole('textbox')).toHaveValue('007');
   expect(screen.getAllByRole('combobox')[1]).toHaveDisplayValue('OLD-');
   expect(resource.get('text1')).toBe('DEMO-OLD-007');
