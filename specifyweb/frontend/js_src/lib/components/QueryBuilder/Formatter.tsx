@@ -91,7 +91,8 @@ export function QueryFieldFormatSelection({
     if (defaultName) names.set(defaultName, []);
     if (
       field.table.name === 'CollectionObject' &&
-      field.name === 'catalogNumber'
+      field.name === 'catalogNumber' &&
+      Object.keys(schema.collectionObjectTypeCatalogNumberFormats).length > 0
     ) {
       for (const [uri, override] of Object.entries(
         schema.collectionObjectTypeCatalogNumberFormats
@@ -103,9 +104,13 @@ export function QueryFieldFormatSelection({
         if (type) types.push(type);
         names.set(name, types);
       }
+      // Keep previously saved selections even if no type currently uses them.
+      if (formatter && definitions[formatter] && !names.has(formatter))
+        names.set(formatter, []);
+    } else {
+      for (const [name, definition] of Object.entries(definitions))
+        if (definition.field === field) names.set(name, []);
     }
-    for (const [name, definition] of Object.entries(definitions))
-      if (definition.field === field && !names.has(name)) names.set(name, []);
 
     return Array.from(names).flatMap(([name, types]) => {
       const definition = definitions[name];
@@ -115,16 +120,13 @@ export function QueryFieldFormatSelection({
         : [definition?.placeholder || commonText.none()];
       return labels.map((label, index) => ({
         name: index === 0 ? name : `${name}:${index}`,
-        title:
-          typeNames && labels.length > 1
-            ? `${typeNames} — ${label}`
-            : typeNames || label,
+        title: typeNames ? `${typeNames} — ${label}` : label,
         isDefault: name === defaultName && index === 0,
         formatter: name,
         variant: index,
       }));
     });
-  }, [field, defaultName, definitions]);
+  }, [field, defaultName, definitions, formatter]);
   const selected = choices.find(
     (choice) =>
       choice.formatter === (formatter ?? defaultName) &&
@@ -228,7 +230,7 @@ function FormatSelect({
                   (formatter.isDefault && usedFormats?.has(''))
                 }
               >
-                {`${formatter.title}${formatter.isDefault ? resourcesText.defaultInline() : ''}`}
+                {`${formatter.title}${formatter.isDefault ? ` ${resourcesText.defaultInline()}` : ''}`}
               </option>
             ))}
             {currentFormat !== undefined &&
