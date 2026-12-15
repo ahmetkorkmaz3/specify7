@@ -170,6 +170,15 @@ class TestCatalogNumberFormats(ApiTests):
         self.assertEqual(self.create_object('MNHN########').catalognumber, 'MNHN00000002')
         self.assertFalse(formatter.needs_autonumber(formatter.parse_input('MNHN########\n')[1]))
 
+    def test_blank_optional_child_does_not_request_a_number(self):
+        child = UploadTable(name="Collectionobject", wbcols={
+            "catalognumber": parse_column_options("Number"), "text1": parse_column_options("Code"),
+        }, static={}, toOne={}, toMany={})
+        plan = UploadTable(name="Preparation", wbcols={}, static={}, toOne={"collectionobject": child}, toMany={})
+        for code, expected in [(" ", None), ("sample", "MNHN-IC-#########")]:
+            scoped = plan.apply_scoping(self.collection, row={"Number": "", "Code": code})
+            self.assertEqual(scoped.toOne["collectionobject"].wbcols["catalognumber"].default, expected)
+
     def test_sibling_bindings_reserve_distinct_numbers(self):
         from specifyweb.specify.utils.autonumbering import AutonumberingLockDispatcher
         with AutonumberingLockDispatcher() as locks:
