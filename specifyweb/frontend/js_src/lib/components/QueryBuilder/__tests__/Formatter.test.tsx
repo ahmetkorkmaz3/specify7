@@ -220,9 +220,9 @@ test('catalogue numbers include formatter overrides from collection object types
     screen.getByRole('button', { name: queryText.chooseFormatter() })
   );
   expect(screen.getByRole('combobox')).toHaveValue('CatalogNumberNumericRegex');
-  expect(screen.getByRole('combobox')).toHaveDisplayValue('Tissue — ####[-A]');
+  expect(screen.getByRole('combobox')).toHaveDisplayValue('####[-A] (Tissue)');
   expect(
-    screen.getByRole('option', { name: 'Voucher — ######### (default)' })
+    screen.getByRole('option', { name: '######### (Voucher) (default)' })
   ).toBeEnabled();
   expect(screen.getAllByRole('option')).toHaveLength(4);
 });

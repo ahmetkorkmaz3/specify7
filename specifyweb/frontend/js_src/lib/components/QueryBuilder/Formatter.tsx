@@ -120,7 +120,7 @@ export function QueryFieldFormatSelection({
         : [definition?.placeholder || commonText.none()];
       return labels.map((label, index) => ({
         name: index === 0 ? name : `${name}:${index}`,
-        title: typeNames ? `${typeNames} — ${label}` : label,
+        title: typeNames ? `${label} (${typeNames})` : label,
         isDefault: name === defaultName && index === 0,
         formatter: name,
         variant: index,
