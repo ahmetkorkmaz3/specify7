@@ -281,17 +281,20 @@ test('the built-in numeric formatter previews its canonical width', async () => 
   expect(input).toHaveValue('000000010');
 });
 
-test('double-clicking a segment copies the complete formatted value', async () => {
+test('double-click selects the full text for native copy and paste until blur', async () => {
   const { user, resource } = renderField('YR-2022/123');
-  const [year, number] = screen.getAllByRole('textbox');
   await navigator.clipboard.writeText('previous');
-  await user.click(year);
+  await user.dblClick(screen.getAllByRole('textbox')[1]);
+  const input = screen.getByRole('textbox');
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue('YR-2022/123');
   expect(await navigator.clipboard.readText()).toBe('previous');
-  await user.dblClick(year);
+  await user.copy();
   expect(await navigator.clipboard.readText()).toBe('YR-2022/123');
-  await user.clear(number);
-  await user.type(number, '7');
-  await user.dblClick(number);
-  expect(await navigator.clipboard.readText()).toBe('YR-2022/007');
-  expect(resource.get('text1')).toBe('YR-2022/007');
+  await user.paste('DEMO-OLD-007');
+  expect(input).toHaveValue('DEMO-OLD-007');
+  await user.tab();
+  expect(screen.getByRole('textbox')).toHaveValue('007');
+  expect(screen.getAllByRole('combobox')[1]).toHaveDisplayValue('OLD-');
+  expect(resource.get('text1')).toBe('DEMO-OLD-007');
 });
