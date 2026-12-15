@@ -137,7 +137,9 @@ test('fixed segments and regex capture groups stay separate from editable values
     xml.documentElement,
     fieldFormattersSpec()
   ).fieldFormatters;
-  const [format] = resolveFieldFormatter(definition, 0)!.fieldFormats(true);
+  const formatter = resolveFieldFormatter(definition, 0)!;
+  const [format] = formatter.fieldFormats(true);
+  expect(formatter.format('A-CD/X2-Z')).toBe('A-CD/X2-Z');
   expect(format.literals).toEqual(['A-', '/', '-Z']);
   expect(format.split('A-CD/X2-Z')).toEqual(['CD', 'X2']);
   expect(format.slots[1].acceptsPartial('X2')).toBe(true);
@@ -188,6 +190,21 @@ describe('format', () => {
 
   test('invalid catalog number', () =>
     expect(getFormatter()?.format('a')).toBeUndefined());
+
+  test('standalone regex backreferences retain their original numbering', () => {
+    const xml = new DOMParser().parseFromString(
+      '<formats><format name="Code" system="false" class="Accession" fieldName="text1"><field type="regex" value="([A-Z])\\1" size="2"/></format></formats>',
+      'text/xml'
+    );
+    const [definition] = xmlToSpec(
+      xml.documentElement,
+      fieldFormattersSpec()
+    ).fieldFormatters;
+    const formatter = resolveFieldFormatter(definition, 0)!;
+    expect(formatter.regex.test('AA')).toBe(true);
+    expect(formatter.format('AA')).toBe('AA');
+    expect(formatter.format('AB')).toBeUndefined();
+  });
 
   test('grouped regex preserves full value', () => {
     const formatter = new UiFormatter(

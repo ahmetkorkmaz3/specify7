@@ -194,18 +194,11 @@ export class UiFormatter {
         literals,
         slots,
         split(value: string) {
-          const match = variant.#inputRegex?.exec(value);
-          if (match?.[0] !== value) return undefined;
-          if (slots.length === 1)
-            return [
-              value.slice(
-                literals[0].length,
-                value.length - literals[1].length
-              ),
-            ];
-          return variant.parts.flatMap((part, index) =>
-            part instanceof ConstantPart ? [] : [match.groups![`part${index}`]]
-          );
+          return variant
+            .parse(value)
+            ?.filter(
+              (_, index) => !(variant.parts[index] instanceof ConstantPart)
+            );
         },
       };
     });
@@ -214,9 +207,10 @@ export class UiFormatter {
   public get inputPattern(): string {
     // A standalone regex may contain numbered backreferences. Only add
     // named captures when we need to separate multiple editable parts.
+    const { parts } = this;
     const capture =
-      this.parts.filter((part) => !(part instanceof ConstantPart)).length > 1;
-    return this.parts
+      parts.filter((part) => !(part instanceof ConstantPart)).length > 1;
+    return parts
       .map((part, index) =>
         capture && !(part instanceof ConstantPart)
           ? `(?<part${index}>${part.placeholderOrValueAsRegex})`
@@ -264,11 +258,15 @@ export class UiFormatter {
   }
 
   public get regex(): RegExp {
+    const { parts } = this;
+    const capture = !parts.some((part) => part.type === 'regex');
     // Regex may be coming from the user, thus disable strict mode
     // eslint-disable-next-line require-unicode-regexp
     return new RegExp(
-      `^${this.parts
-        .map((part) => `(${part.placeholderOrValueAsRegex})`)
+      `^${parts
+        .map(
+          (part) => `(${capture ? '' : '?:'}${part.placeholderOrValueAsRegex})`
+        )
         .join('')}$`
     );
   }
@@ -286,8 +284,21 @@ export class UiFormatter {
   }
 
   public parse(value: string): RA<string> | undefined {
-    const match = this.regex.exec(value);
-    return match?.[0] === value ? match.slice(1) : undefined;
+    const match = this.#inputRegex?.exec(value);
+    if (match?.[0] !== value) return undefined;
+    return this.parts.map((part, index, parts) => {
+      if (part instanceof ConstantPart) return part.placeholder;
+      const captured = match.groups?.[`part${index}`];
+      if (captured !== undefined) return captured;
+      // A lone editable slot needs no wrapper capture around its regex.
+      const start = parts
+        .slice(0, index)
+        .reduce((sum, fixed) => sum + fixed.placeholder.length, 0);
+      const end = parts
+        .slice(index + 1)
+        .reduce((end, fixed) => end - fixed.placeholder.length, value.length);
+      return value.slice(start, end);
+    });
   }
 
   public canAutonumber(): boolean {
