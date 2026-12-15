@@ -198,9 +198,9 @@ test('query inputs offer only formatters for their field', () => {
     screen.getByRole('button', { name: queryText.chooseFormatter() })
   );
   expect(
-    screen.getByRole('option', { name: /^AccessionNumberByYear/ })
-  ).toBeEnabled();
-  expect(screen.queryByRole('option', { name: /CatalogNumber/ })).toBeNull();
+    screen.getByRole('option', { name: /^[0-9]{4}-AA-AAA$/u })
+  ).toHaveValue('AccessionNumberByYear');
+  expect(screen.getByRole('combobox')).not.toHaveTextContent('AccessionNumber');
   fireEvent.change(screen.getByRole('combobox'), {
     target: { value: 'AccessionNumberByYear' },
   });
@@ -220,9 +220,8 @@ test('catalogue numbers include formatter overrides from collection object types
     screen.getByRole('button', { name: queryText.chooseFormatter() })
   );
   expect(screen.getByRole('combobox')).toHaveValue('CatalogNumberNumericRegex');
-  expect(
-    screen.getByRole('option', { name: /^CatalogNumberNumericRegex/ })
-  ).toHaveTextContent('####[-A]');
+  expect(screen.getByRole('combobox')).toHaveDisplayValue('Tissue');
+  expect(screen.getByRole('option', { name: /^Voucher/ })).toBeEnabled();
 });
 
 test('alternative inputs save the shared formatter name', () => {
@@ -254,7 +253,7 @@ test('alternative inputs save the shared formatter name', () => {
       screen.getByRole('button', { name: queryText.chooseFormatter() })
     );
     const option = screen.getByRole<HTMLOptionElement>('option', {
-      name: /MNHN########/,
+      name: 'MNHN########',
     });
     fireEvent.change(screen.getByRole('combobox'), {
       target: { value: option.value },

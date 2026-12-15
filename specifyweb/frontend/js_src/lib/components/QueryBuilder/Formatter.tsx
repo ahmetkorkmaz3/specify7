@@ -87,31 +87,43 @@ export function QueryFieldFormatSelection({
   const definitions = getUiFormatters();
   const defaultName = field.getFormat();
   const choices = React.useMemo(() => {
-    const names = new Set<string>();
-    if (defaultName) names.add(defaultName);
+    const names = new Map<string, string[]>();
+    if (defaultName) names.set(defaultName, []);
     if (
       field.table.name === 'CollectionObject' &&
       field.name === 'catalogNumber'
-    )
-      for (const name of Object.values(
+    ) {
+      for (const [uri, override] of Object.entries(
         schema.collectionObjectTypeCatalogNumberFormats
-      ))
-        if (name) names.add(name);
+      )) {
+        const name = override ?? defaultName;
+        if (!name) continue;
+        const type = schema.collectionObjectTypeNames[uri];
+        const types = names.get(name) ?? [];
+        if (type) types.push(type);
+        names.set(name, types);
+      }
+    }
     for (const [name, definition] of Object.entries(definitions))
-      if (definition.field === field) names.add(name);
+      if (definition.field === field && !names.has(name)) names.set(name, []);
 
-    return Array.from(names).flatMap((name) =>
-      (definitions[name]?.hasAlternatives
-        ? definitions[name].fieldFormats(false).map(({ label }) => label)
-        : [definitions[name]?.placeholder]
-      ).map((label, index) => ({
+    return Array.from(names).flatMap(([name, types]) => {
+      const definition = definitions[name];
+      const typeNames = types.join(', ');
+      const labels = definition?.hasAlternatives
+        ? definition.fieldFormats(false).map(({ label }) => label)
+        : [definition?.placeholder || commonText.none()];
+      return labels.map((label, index) => ({
         name: index === 0 ? name : `${name}:${index}`,
-        title: label ? `${name} — ${label}` : name,
+        title:
+          typeNames && labels.length > 1
+            ? `${typeNames} — ${label}`
+            : typeNames || label,
         isDefault: name === defaultName && index === 0,
         formatter: name,
         variant: index,
-      }))
-    );
+      }));
+    });
   }, [field, defaultName, definitions]);
   const selected = choices.find(
     (choice) =>
