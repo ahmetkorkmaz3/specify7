@@ -1,19 +1,18 @@
 import React from 'react';
 
-import { useAsyncState, usePromise } from '../../hooks/useAsyncState';
+import { usePromise } from '../../hooks/useAsyncState';
 import { useId } from '../../hooks/useId';
 import { commonText } from '../../localization/common';
 import { queryText } from '../../localization/query';
 import { resourcesText } from '../../localization/resources';
 import type { RA } from '../../utils/types';
-import { filterArray } from '../../utils/types';
 import { Button } from '../Atoms/Button';
 import { Select } from '../Atoms/Form';
 import { icons } from '../Atoms/Icons';
-import type { SpecifyResource } from '../DataModel/legacyTypes';
-import { resourceFromUrl } from '../DataModel/resource';
-import { fetchContext as fetchDomain, schema } from '../DataModel/schema';
-import type { CollectionObjectType, Tables } from '../DataModel/types';
+import { schema } from '../DataModel/schema';
+import type { LiteralField } from '../DataModel/specifyField';
+import type { Tables } from '../DataModel/types';
+import { getUiFormatters } from '../FieldFormatters';
 import { fetchFormatters } from '../Formatters/formatters';
 import { customSelectElementBackground } from '../WbPlanView/CustomSelectElement';
 import { getTable } from '../DataModel/tables';
@@ -23,10 +22,6 @@ type SimpleFormatter = {
   readonly name: string;
   readonly title: string;
   readonly isDefault: boolean;
-};
-
-type FormatterWithCOTs = SimpleFormatter & {
-  readonly cotNames: RA<string>;
 };
 
 export function QueryFieldRecordFormatter({
@@ -48,31 +43,14 @@ export function QueryFieldRecordFormatter({
   const availableFormatters = React.useMemo<
     RA<SimpleFormatter> | undefined
   >(() => {
-    const available = // Some code duplication, but required by TypeScript
-      (
-        type === 'formatter'
-          ? formatters?.formatters.map(({ table, name, title, isDefault }) => ({
-              table,
-              name,
-              title,
-              isDefault,
-            }))
-          : formatters?.aggregators.map(
-              ({ table, name, title, isDefault }) => ({
-                table,
-                name,
-                title,
-                isDefault,
-              })
-            )
-      )
-        ?.filter(({ table }) => table?.name === tableName)
-        .map(({ name, title = name, isDefault }) => ({
-          name,
-          title,
-          isDefault,
-        }));
-    if (available === undefined) return undefined;
+    if (formatters === undefined) return undefined;
+    const available = [
+      ...(type === 'formatter'
+        ? formatters.formatters
+        : formatters.aggregators),
+    ]
+      .filter(({ table }) => table?.name === tableName)
+      .map(({ name, title = name, isDefault }) => ({ name, title, isDefault }));
     const defaultName = getDefaultQueryFormat(
       available,
       type === 'formatter' ? getTable(tableName)?.getFormat() : undefined,
@@ -95,86 +73,66 @@ export function QueryFieldRecordFormatter({
   );
 }
 
-export function CatalogNumberFormatSelection({
+export function QueryFieldFormatSelection({
+  field,
   formatter,
-  onChange: handleChange,
+  variant,
+  onChange,
 }: {
+  readonly field: LiteralField;
   readonly formatter: string | undefined;
-  readonly onChange: ((formatter: string | undefined) => void) | undefined;
+  readonly variant: number;
+  readonly onChange?: (name: string | undefined, variant: number) => void;
 }): JSX.Element | null {
-  const [availableFormatters] = useAsyncState(
-    React.useCallback(
-      async () =>
-        fetchDomain
-          .then(async (schema) =>
-            Promise.all(
-              Object.keys(schema.collectionObjectTypeCatalogNumberFormats).map(
-                async (cotUri) =>
-                  resourceFromUrl(cotUri, {
-                    noBusinessRules: true,
-                  })?.fetch() as Promise<
-                    SpecifyResource<CollectionObjectType> | undefined
-                  >
-              )
-            )
-          )
-          .then((cots) => {
-            const formattersMap = filterArray(cots).reduce((map, cot) => {
-              const format =
-                cot.get('catalogNumberFormatName') ??
-                schema.catalogNumFormatName;
-              const cotName = cot.get('name');
+  const definitions = getUiFormatters();
+  const defaultName = field.getFormat();
+  const choices = React.useMemo(() => {
+    const names = new Set<string>();
+    if (defaultName) names.add(defaultName);
+    if (
+      field.table.name === 'CollectionObject' &&
+      field.name === 'catalogNumber'
+    )
+      for (const name of Object.values(
+        schema.collectionObjectTypeCatalogNumberFormats
+      ))
+        if (name) names.add(name);
+    for (const [name, definition] of Object.entries(definitions))
+      if (definition.field === field) names.add(name);
 
-              if (!map.has(format)) {
-                map.set(format, {
-                  name: format,
-                  title: format,
-                  isDefault: format === schema.catalogNumFormatName,
-                  cotNames: [],
-                });
-              }
-
-              const formatter = map.get(format)!;
-              map.set(format, {
-                ...formatter,
-                cotNames: [...formatter.cotNames, cotName],
-              });
-              return map;
-            }, new Map<string, FormatterWithCOTs>());
-
-            return Array.from(
-              formattersMap.values(),
-              ({ name, isDefault, cotNames }) => {
-                const title = queryText.formatInputAs({
-                  commaSeparatedFormats: cotNames.join(', '),
-                });
-                return {
-                  name,
-                  title,
-                  isDefault,
-                };
-              }
-            );
-          }),
-      []
-    ),
-    false
+    return Array.from(names).flatMap((name) =>
+      (definitions[name]?.hasAlternatives
+        ? definitions[name].fieldFormats(false).map(({ label }) => label)
+        : [definitions[name]?.placeholder]
+      ).map((label, index) => ({
+        name: index === 0 ? name : `${name}:${index}`,
+        title: label ? `${name} — ${label}` : name,
+        isDefault: name === defaultName && index === 0,
+        formatter: name,
+        variant: index,
+      }))
+    );
+  }, [field, defaultName, definitions]);
+  const selected = choices.find(
+    (choice) =>
+      choice.formatter === (formatter ?? defaultName) &&
+      choice.variant === variant
   );
-
   return (
     <FormatSelect
-      availableFormatters={availableFormatters}
-      currentFormat={formatter}
+      availableFormatters={choices}
+      currentFormat={selected?.name ?? formatter}
       showSingular={
-        Object.values(schema.collectionObjectTypeCatalogNumberFormats).some(
-          (format) => format !== null && format !== schema.catalogNumFormatName
-        ) ||
-        (formatter !== undefined &&
-          !Object.values(schema.collectionObjectTypeCatalogNumberFormats)
-            .filter((formatName) => formatName !== null)
-            .includes(formatter))
+        Boolean(formatter && !selected) ||
+        (!defaultName && choices.length === 1)
       }
-      onChange={handleChange}
+      onChange={
+        onChange &&
+        ((key) => {
+          const choice = choices.find(({ name }) => name === key);
+          onChange(choice?.formatter, choice?.variant ?? 0);
+        })
+      }
     />
   );
 }
@@ -266,7 +224,7 @@ function FormatSelect({
             !availableFormatters
               .map(({ name }) => name)
               .includes(currentFormat) ? (
-              <option key="invalidCOT" value={currentFormat}>
+              <option key="invalidFormat" value={currentFormat}>
                 {queryText.invalidPicklistValue({ value: currentFormat })}
               </option>
             ) : undefined}
