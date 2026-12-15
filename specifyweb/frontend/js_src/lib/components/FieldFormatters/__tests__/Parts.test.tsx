@@ -99,6 +99,7 @@ test('overlap prevents form submission even when placeholders differ', () => {
     `<formats>
       <format name="Test" system="false" class="Accession" fieldName="accessionNumber">
         <field type="numeric" size="3" inc="true"/>
+        <alternative/>
         <alternative><field type="constant" value="1" size="1"/><field type="numeric" size="2" inc="true"/></alternative>
       </format>
     </formats>`,
@@ -115,7 +116,7 @@ test('overlap prevents form submission even when placeholders differ', () => {
   );
   expect(screen.getByRole('form')).toBeInvalid();
   expect(screen.getByRole('alert')).toHaveTextContent(
-    resourcesText.overlappingFormats({ first: 1, second: 2 })
+    resourcesText.overlappingFormats({ first: 1, second: 3 })
   );
   rerender(
     <form aria-label="Editor">

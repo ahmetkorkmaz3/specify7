@@ -6,7 +6,7 @@ import { useTriggerState } from '../../hooks/useTriggerState';
 import { commonText } from '../../localization/common';
 import { formsText } from '../../localization/forms';
 import { resourcesText } from '../../localization/resources';
-import type { GetSet } from '../../utils/types';
+import type { GetSet, RA } from '../../utils/types';
 import { localized } from '../../utils/types';
 import { removeItem, replaceItem } from '../../utils/utils';
 import { ErrorMessage } from '../Atoms';
@@ -363,6 +363,14 @@ function RegexField({
   );
 }
 
+// Empty alternatives are skipped by resolveFieldFormatter but remain in the editor.
+function formatRow(
+  { parts }: FieldFormatter['alternatives'][number],
+  index: number
+): RA<number> {
+  return parts.some((part) => part.type !== undefined) ? [index + 1] : [];
+}
+
 // Compare accepted languages, including placeholders. Checking examples alone
 // misses partial intersections such as ACC-### and ACC-1##.
 function formatConflict(definition: FieldFormatter):
@@ -373,6 +381,7 @@ function formatConflict(definition: FieldFormatter):
   | undefined {
   if (definition.alternatives.length === 0) return undefined;
   const variants = resolveFieldFormatter(definition, 0)?.variants ?? [];
+  const rows = [0, ...definition.alternatives.flatMap(formatRow)];
   try {
     const machines = variants.map(({ inputPattern }) => {
       // eslint-disable-next-line require-unicode-regexp
@@ -392,16 +401,19 @@ function formatConflict(definition: FieldFormatter):
       for (let left = 0; left < right; left++) {
         if (!isDisjointWith(machines[left], machine, 10000))
           return {
-            index: right,
+            index: rows[right],
             message: resourcesText.overlappingFormats({
-              first: left + 1,
-              second: right + 1,
+              first: rows[left] + 1,
+              second: rows[right] + 1,
             }),
           };
       }
     }
     return undefined;
   } catch {
-    return { index: 1, message: resourcesText.unverifiableFormats() };
+    return {
+      index: rows[1] ?? 0,
+      message: resourcesText.unverifiableFormats(),
+    };
   }
 }
