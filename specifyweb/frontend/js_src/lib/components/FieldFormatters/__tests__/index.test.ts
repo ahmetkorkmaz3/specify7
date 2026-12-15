@@ -35,7 +35,7 @@ test('catalog numbers use the primary format first, then complete alternatives',
         <external>edu.ku.brc.specify.ui.CatalogNumberUIFieldFormatter</external>
         <alternative><field type="regex" size="9" value="X-[0-9]{1,8}"/></alternative>
         <alternative><field type="regex" size="9" value="MNHN-(AC|IC)-[0-9]{4}"/></alternative>
-        <alternative><field type="regex" size="9" value="(MNHN)-\\1-[0-9]{4}"/></alternative>
+        <alternative><field type="regex" size="9" value="MNHN-MNHN-[0-9]{4}"/></alternative>
       </format>
     </formats>`,
     'text/xml'

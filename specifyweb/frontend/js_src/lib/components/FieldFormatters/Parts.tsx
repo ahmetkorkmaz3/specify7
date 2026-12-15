@@ -374,7 +374,11 @@ function formatConflict(definition: FieldFormatter):
   try {
     const machines = variants.map(({ inputPattern }) => {
       // eslint-disable-next-line require-unicode-regexp
-      const parsed = JS.Parser.fromLiteral(new RegExp(inputPattern)).parse();
+      const parsed = JS.Parser.fromLiteral(new RegExp(inputPattern)).parse({
+        // The server cannot prove disjointness for backreferences.
+        maxBackreferenceWords: 0,
+        backreferences: 'throw',
+      });
       return NFA.fromRegex(
         parsed.expression,
         { maxCharacter: parsed.maxCharacter },
