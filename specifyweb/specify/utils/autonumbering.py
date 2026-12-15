@@ -190,7 +190,7 @@ def highest_autonumbering_value(
 
     if not largest_in_database.exists():
         if stored_highest_value is not None:
-            filled_values = formatter.fill_vals_after(stored_highest_value)
+            filled_values = formatter.fill_vals_after(stored_highest_value, with_year)
         else:
             filled_values = formatter.fill_vals_no_prior(with_year)
     else:
@@ -199,7 +199,7 @@ def highest_autonumbering_value(
         value_to_inc = (getattr(largest, field_name)
                         if database_larger or stored_highest_value is None
                         else stored_highest_value)
-        filled_values = formatter.fill_vals_after(value_to_inc)
+        filled_values = formatter.fill_vals_after(value_to_inc, with_year)
 
     highest = ''.join(filled_values)
 

@@ -213,7 +213,7 @@ class UIFormatter(NamedTuple):
         except IndexError:
             filled_vals = self.fill_vals_no_prior(with_year)
         else:
-            filled_vals = self.fill_vals_after(getattr(biggest, fieldname))
+            filled_vals = self.fill_vals_after(getattr(biggest, fieldname), with_year)
 
         return ''.join(filled_vals)
 
@@ -230,7 +230,7 @@ class UIFormatter(NamedTuple):
         field_value = self.autonumber_now(collection, obj.__class__, vals)
         setattr(obj, field_name, field_value)
 
-    def fill_vals_after(self, prior: str) -> list[str]:
+    def fill_vals_after(self, prior: str, request: Sequence[str] | None = None) -> list[str]:
 
         def inc_val(field: Field, val: str) -> str:
             size = field.size
@@ -246,8 +246,8 @@ class UIFormatter(NamedTuple):
             return prefix + new_val
 
         return [
-            inc_val(field, val) if field.inc else val
-            for field, val in zip(self.fields, self.parse(prior))
+            inc_val(field, val) if field.inc and (request is None or field.is_wild(request[i])) else val
+            for i, (field, val) in enumerate(zip(self.fields, self.parse(prior)))
         ]
 
     def fill_vals_no_prior(self, vals: Sequence[str]) -> list[str]:

@@ -35,6 +35,14 @@ def definitions(primary, alternative=''):
 
 
 class CatalogFormats(TestCase):
+    def test_only_requested_parts_advance(self):
+        digits = '<field type="numeric" size="2" inc="true"/>'
+        xml = definitions(digits + '<field type="separator" value="-"/>' + digits)[0]
+        formatter = read_formatter(ElementTree.fromstring(xml)[0])
+        for request, expected in [('01-##', '01-08'), ('##-07', '02-07'), ('##-##', '02-08')]:
+            result = formatter.fill_vals_after('01-07', formatter.parse(request))
+            self.assertEqual(''.join(result), expected)
+
     @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC))
     def test_workbench_respects_unrestricted_type(self, resource):
         from specifyweb.backend.workbench.upload.scoping import get_or_defer_formatter
