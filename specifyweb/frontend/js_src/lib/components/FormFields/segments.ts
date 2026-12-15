@@ -89,13 +89,22 @@ export function switchSegments(formats: Formats, values: RA<string>) {
       return { format, values };
   }
   const format = formats[0];
+  // A different layout can also have editable defaults before the number.
+  if (
+    format.slots.length !== values.length &&
+    format.slots.some((part) => part.canAutonumber())
+  ) {
+    const defaults = format.split(format.label);
+    if (defaults) return { format, values: defaults };
+  }
   return {
     format,
     values: format.slots.map((part, index) => {
       const old = values[index] ?? '';
       // eslint-disable-next-line require-unicode-regexp
       if (new RegExp(`^(?:${part.regex})$`).test(old)) return old;
-      return format.automatic && part.canAutonumber() ? part.defaultValue : '';
+      // Explicit selection requests a number even when new-record defaults are off.
+      return part.canAutonumber() ? part.defaultValue : '';
     }),
   };
 }

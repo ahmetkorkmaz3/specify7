@@ -41,6 +41,7 @@ function renderField(
       <alternative><field type="constant" size="3" value="AB-"/><field type="numeric" size="3"/><field type="alpha" size="2" value="AA"/></alternative>
       <alternative><field type="constant" size="5" value="HERP-"/><field type="numeric" size="9" value="#########" pattern="123" inc="true"/></alternative>
       <alternative><field type="constant" size="4" value="BOX-"/><field type="numeric" size="3"/><field type="separator" size="1" value="/"/><field type="numeric" size="2"/></alternative>
+      <alternative><field type="alphanumeric" size="1" value="F"/><field type="separator" size="1" value="-"/><field type="numeric" size="6" inc="true"/></alternative>
     </format></formats>`,
     'text/xml'
   );
@@ -471,3 +472,29 @@ test.each([undefined, 1])(
     );
   }
 );
+
+test('explicit format selection requests a number even when automatic defaults are off', async () => {
+  const previous = userPreferences.get('form', 'preferences', 'autoNumbering');
+  userPreferences.set('form', 'preferences', 'autoNumbering', {
+    Accession: [],
+  });
+  try {
+    const { resource, user } = renderField(undefined, true);
+    expect(resource.get('text1')).toBeFalsy();
+    await user.selectOptions(screen.getAllByRole('combobox')[0], 'HERP-');
+    const input = screen.getByRole('textbox');
+    expect(resource.get('text1')).toBe('HERP-#########');
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('placeholder', '#########');
+    expect(input).toBeValid();
+    await user.tab();
+    await user.tab();
+    expect(input).toBeValid();
+    expect(resource.get('text1')).toBe('HERP-#########');
+    await user.selectOptions(screen.getByRole('combobox'), '');
+    expect(resource.get('text1')).toBe('F-######');
+    expect(screen.getAllByRole('textbox')[1]).toHaveValue('');
+  } finally {
+    userPreferences.set('form', 'preferences', 'autoNumbering', previous);
+  }
+});

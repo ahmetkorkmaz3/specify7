@@ -180,7 +180,6 @@ export function SegmentedField({
         const zeros =
           pending?.preview?.index === index ? pending.preview.zeros : '';
         const masked =
-          format.automatic &&
           slot?.type === 'numeric' &&
           slot.canAutonumber() &&
           values[index] === slot.placeholder;
