@@ -600,7 +600,7 @@ test('Gift Number switches by complete templates with the separator inline', asy
   );
   const picker = screen.getByRole('combobox');
   expect(screen.getByRole('group')).toHaveStyle({
-    minWidth: 'calc(12ch + 2.5rem)',
+    width: 'calc(5ch + 3.5rem)',
   });
   expect(picker).toHaveDisplayValue('G-###');
   expect(screen.getByText('-')).toBeInTheDocument();
@@ -612,6 +612,9 @@ test('Gift Number switches by complete templates with the separator inline', asy
     'placeholder',
     'MNHN########'
   );
+  expect(screen.getByRole('group')).toHaveStyle({
+    width: 'calc(12ch + 2.5rem)',
+  });
   expect(resource.get('giftNumber')).toBe('MNHN########');
   await user.selectOptions(
     picker,

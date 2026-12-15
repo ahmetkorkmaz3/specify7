@@ -167,12 +167,12 @@ export function SegmentedField({
   const control = '!rounded-none !shadow-none !ring-0 focus:!ring-2 focus:z-10';
   return (
     <div
-      className={`segmented-field ${pickLayout ? 'layout-picker' : 'flex-wrap'} flex min-w-0 items-stretch overflow-hidden rounded border border-gray-400 bg-[color:var(--field-background)] shadow-sm focus-within:border-brand-400 dark:border-neutral-600`}
-      // Reserve room for the widest template, its padding and the dropdown.
+      className={`segmented-field ${pickLayout ? 'layout-picker' : 'flex-wrap min-w-0'} flex items-stretch overflow-hidden rounded border border-gray-400 bg-[color:var(--field-background)] shadow-sm focus-within:border-brand-400 dark:border-neutral-600`}
+      // Size the current template, including the picker and each input's padding.
       style={
         pickLayout
           ? {
-              minWidth: `calc(${Math.min(24, Math.max(...formats.map(({ label }) => label.length)))}ch + 2.5rem)`,
+              width: `calc(${Math.min(24, format.label.length)}ch + ${1.5 + format.slots.length}rem)`,
             }
           : undefined
       }
@@ -257,7 +257,9 @@ export function SegmentedField({
               <span
                 className="relative flex min-w-0 flex-1 tabular-nums"
                 style={{
-                  flexBasis: `${Math.min(12, Math.max(slot.size, 3))}ch`,
+                  flexBasis: pickLayout
+                    ? `calc(${slot.size}ch + 1rem)`
+                    : `${Math.min(12, Math.max(slot.size, 3))}ch`,
                 }}
               >
                 {zeros !== '' && (
