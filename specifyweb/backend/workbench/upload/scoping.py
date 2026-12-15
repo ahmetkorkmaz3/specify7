@@ -241,9 +241,9 @@ def get_or_defer_formatter(
                 # I guess we could 
                 context.cache["cotypes"][collection] = co_type_cache
 
-            if row:
-                # At this point, we now look at the row.
-                formatter = co_type_cache.get(row[wb_col.column]) if row[wb_col.column] is not None else None
+            if row and row.get(wb_col.column) in co_type_cache:
+                # None is an explicit unrestricted format, not a cache miss.
+                return co_type_cache[row[wb_col.column]]
         
     
     if formatter is None:

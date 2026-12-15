@@ -36,6 +36,16 @@ def definitions(primary, alternative=''):
 
 class CatalogFormats(TestCase):
     @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC))
+    def test_workbench_respects_unrestricted_type(self, resource):
+        from specifyweb.backend.workbench.upload.scoping import get_or_defer_formatter
+        cot = SimpleNamespace(name='Legacy', catalognumberformatname='CatalogNumberString')
+        collection = SimpleNamespace(catalognumformatname='test', cotypes=SimpleNamespace(all=lambda: [cot]))
+        mapping = {'collectionobjecttype': SimpleNamespace(wbcols={'name': parse_column_options('Type')})}
+        self.assertIsNone(get_or_defer_formatter(
+            collection, 'CollectionObject', 'catalogNumber', {'Type': 'Legacy'}, mapping
+        ))
+
+    @patch('specifyweb.specify.utils.uiformatters.get_app_resource', return_value=definitions(NUMERIC))
     @patch('specifyweb.specify.utils.uiformatters.Item.objects.filter')
     def test_missing_collection_default_uses_schema_assignment(self, items, resource):
         items.return_value.values_list.return_value.first.return_value = 'test'
