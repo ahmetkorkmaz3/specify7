@@ -20,6 +20,15 @@ class TestBatchIdentify(ApiTests):
     def _post_json(self, url: str, payload: dict):
         return self.c.post(url, json.dumps(payload), content_type='application/json')
 
+    def test_preserve_year_delimiters_in_lists_and_ranges(self):
+        from .view_helpers import resolve_catalog_entries
+        numbers, years, _, missing = resolve_catalog_entries(
+            self.collection, self.specifyuser, ['2025 000001 - 2025 000003, 2024;000004 17']
+        )
+        self.assertEqual(numbers, [(17, 17)])
+        self.assertEqual(years, {2025: [(1, 3, 6)], 2024: [(4, 4, 6)]})
+        self.assertEqual(missing, [])
+
     def test_batch_identify_resolve_parses_numeric_and_year_catalog_numbers(self):
         numeric_one = Collectionobject.objects.create(
             collection=self.collection,

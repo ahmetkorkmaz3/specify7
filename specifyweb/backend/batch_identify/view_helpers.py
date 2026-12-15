@@ -53,6 +53,26 @@ def _tokenize_catalog_entry(entry: str) -> list[CatalogToken]:
 
     return tokens
 
+def _split_catalog_line(line: str) -> list[str]:
+    # Spaces and semicolons can separate either entries or a year and its number.
+    protected = iter(
+        match for match in _ENTRY_YEAR_CATALOG_NUMBER_RE.finditer(line)
+        if _is_possible_catalog_year(int(match['year']))
+    )
+    year = next(protected, None)
+    parts = []
+    start = 0
+    for separator in re.finditer(r'[,;]+|(?<!-)\s+(?!-)', line):
+        while year and year.end() <= separator.start():
+            year = next(protected, None)
+        if year and year.start() <= separator.start():
+            continue
+        parts.append(line[start:separator.start()])
+        start = separator.end()
+    parts.append(line[start:])
+    return parts
+
+
 def resolve_catalog_entries(collection, user, entries: list[str]):
     """Resolve identifiers before the range parser can discard their prefixes."""
     entries = list(dict.fromkeys(entry.strip() for entry in entries if entry.strip()))
@@ -61,7 +81,7 @@ def resolve_catalog_entries(collection, user, entries: list[str]):
     formats = catalog_formats(collection, user)
     # Check whole lines first so embedded delimiters in real identifiers
     # survive. A pasted list can also contain several identifiers per line.
-    tokens = {entry: re.split(r'[,;]+|(?<!-)\s+(?!-)', entry) for entry in entries}
+    tokens = {entry: _split_catalog_line(entry) for entry in entries}
     terms = set(entries).union(*tokens.values())
     candidates = {}
     formatted = set()
