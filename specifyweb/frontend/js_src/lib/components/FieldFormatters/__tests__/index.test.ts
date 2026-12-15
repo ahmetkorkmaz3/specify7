@@ -281,3 +281,48 @@ test('catalog range support follows the layout, independent of its name', () => 
     )
   ).toEqual([true, false]);
 });
+
+test('regex sequences distinguish the request mask from manual identifiers', () => {
+  const xml = new DOMParser().parseFromString(
+    `<formats><format name="Sequence" system="false" class="CollectionObject" fieldname="catalogNumber">
+      <field type="regex" value="^MNHN[0-9]{8}$" inc="true" pattern="MNHN00000001"/>
+    </format></formats>`,
+    'text/xml'
+  );
+  const [definition] = xmlToSpec(
+    xml.documentElement,
+    fieldFormattersSpec()
+  ).fieldFormatters;
+  const formatter = resolveFieldFormatter(definition, 0)!;
+  const parser = fieldFormatterToParser({}, formatter);
+  expect(parser.value).toBe('MNHN########');
+  expect(formatter.sequencePlaceholders).toEqual(['MNHN########']);
+  expect(formatter.format('MNHN00000001')).toBe('MNHN00000001');
+  for (const value of [
+    'MNHN-A-123',
+    'MNHN123',
+    'X-MNHN00000001',
+    'MNHN000000012',
+  ]) {
+    expect(formatter.format(value)).toBeUndefined();
+    expect(parseValue(parser, undefined, value)).toMatchObject({
+      isValid: true,
+      parsed: value,
+    });
+  }
+  const strict = resolveFieldFormatter(
+    {
+      ...definition,
+      parts: definition.parts.map((part) => ({
+        ...part,
+        autoIncrement: false,
+      })),
+    },
+    0
+  )!;
+  expect(strict.canAutonumber()).toBe(false);
+  expect(
+    parseValue(fieldFormatterToParser({}, strict), undefined, 'MNHN-A-123')
+      .isValid
+  ).toBe(false);
+});

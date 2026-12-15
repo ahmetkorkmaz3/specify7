@@ -20,7 +20,11 @@ import { error } from '../Errors/assert';
 import { load } from '../InitialContext';
 import { xmlToSpec } from '../Syncer/xmlUtils';
 import type { FieldFormatter, FieldFormatterPart } from './spec';
-import { fieldFormattersSpec, trimRegexString } from './spec';
+import {
+  fieldFormattersSpec,
+  regexSequenceMask,
+  trimRegexString,
+} from './spec';
 
 let uiFormatters: IR<UiFormatter>;
 let uiFormattersGeneration = 0;
@@ -234,7 +238,12 @@ export class UiFormatter {
 
   public get usesSegmentedInput(): boolean {
     return (
-      this.hasAlternatives || this.parts.some((part) => part.type === 'numeric')
+      this.hasAlternatives ||
+      this.parts.some(
+        (part) =>
+          part.type === 'numeric' ||
+          (part.type === 'regex' && part.autoIncrement)
+      )
     );
   }
 
@@ -474,12 +483,27 @@ class VariableLengthAnyCharPart extends Part {
 class RegexPart extends Part {
   public readonly type = 'regex';
 
+  readonly #regex: LocalizedString;
+
   public get regex(): LocalizedString {
-    /*
-     * In UiFormatter.getRegex() we are adding ^ and $ as necessary, so trim
-     * them if they were present here
-     */
-    return trimRegexString(this.placeholder) as LocalizedString;
+    return this.#regex;
+  }
+
+  public constructor(options: PartOptions) {
+    const mask = options.autoIncrement
+      ? regexSequenceMask(options.placeholder)
+      : undefined;
+    super(
+      mask === undefined
+        ? options
+        : {
+            ...options,
+            placeholder: mask,
+            regexPlaceholder: undefined,
+            size: mask.length,
+          }
+    );
+    this.#regex = localized(trimRegexString(options.placeholder));
   }
 }
 

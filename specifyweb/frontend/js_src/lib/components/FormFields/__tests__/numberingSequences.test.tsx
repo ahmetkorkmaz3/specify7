@@ -511,3 +511,60 @@ test('switching formats respects disabled auto-numbering', async () => {
     userPreferences.set('form', 'preferences', 'autoNumbering', previous);
   }
 });
+
+test.each([true, false])(
+  'regex auto-numbering follows the user preference (%s)',
+  async (enabled) => {
+    const previous = userPreferences.get(
+      'form',
+      'preferences',
+      'autoNumbering'
+    );
+    const xml = new DOMParser().parseFromString(
+      `<formats><format name="Sequence" system="false" class="Accession" fieldName="text1">
+      <field type="regex" value="^MNHN[0-9]{8}$" inc="true"/>
+    </format></formats>`,
+      'text/xml'
+    );
+    const [definition] = xmlToSpec(
+      xml.documentElement,
+      fieldFormattersSpec()
+    ).fieldFormatters;
+    const field = tables.Accession.strictGetLiteralField('text1');
+    const resource = new tables.Accession.Resource(
+      {},
+      { noBusinessRules: true }
+    );
+    try {
+      userPreferences.set(
+        'form',
+        'preferences',
+        'autoNumbering',
+        enabled ? {} : { Accession: [] }
+      );
+      const parser = fieldFormatterToParser(
+        field,
+        resolveFieldFormatter(definition, 0)!
+      );
+      const { user } = mount(
+        <UiField
+          field={field}
+          parser={parser}
+          resource={resource}
+          id="number"
+          name="text1"
+        />
+      );
+      const input = screen.getByRole('textbox');
+      expect(input).toHaveValue('');
+      expect(input).toHaveAttribute('placeholder', 'MNHN########');
+      expect(resource.get('text1') || '').toBe(enabled ? 'MNHN########' : '');
+      await user.type(input, 'MNHN-A-123');
+      await user.tab();
+      expect(resource.get('text1')).toBe('MNHN-A-123');
+      expect(input).toBeValid();
+    } finally {
+      userPreferences.set('form', 'preferences', 'autoNumbering', previous);
+    }
+  }
+);

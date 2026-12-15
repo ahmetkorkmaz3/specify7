@@ -390,6 +390,19 @@ export function fieldFormatterToParser(
   const fieldFormats = formatter.usesSegmentedInput
     ? formatter.fieldFormats(autoNumberingEnabled)
     : undefined;
+  // A standalone regex sequence restricts generation, not manual identifiers.
+  if (
+    !hasAlternatives &&
+    formatter.parts.length === 1 &&
+    formatter.parts[0].type === 'regex' &&
+    formatter.parts[0].autoIncrement
+  )
+    return {
+      type: 'text',
+      placeholder: formatter.placeholder,
+      value: canAutoNumber ? formatter.defaultValue : undefined,
+      fieldFormats,
+    };
   const title =
     hasAlternatives && fieldFormats
       ? [

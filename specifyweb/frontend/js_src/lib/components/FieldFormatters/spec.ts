@@ -1,3 +1,5 @@
+import type { LocalizedString } from 'typesafe-i18n';
+
 import { f } from '../../utils/functools';
 import type { RA } from '../../utils/types';
 import { localized } from '../../utils/types';
@@ -160,6 +162,10 @@ export function normalizeFieldFormatterPart(
         : part.type === 'numeric'
           ? fieldFormatterTypeMapper.numeric.buildPlaceholder(part.size)
           : part.placeholder;
+  const mask =
+    part.type === 'regex' && part.autoIncrement
+      ? regexSequenceMask(placeholder)
+      : undefined;
   const size = fieldFormatterTypesWithForcedSize.has(part.type as 'constant')
     ? placeholder.length
     : part.size;
@@ -167,7 +173,9 @@ export function normalizeFieldFormatterPart(
   return {
     ...part,
     placeholder,
-    size,
+    size: mask?.length ?? size,
+    autoIncrement:
+      part.type === 'regex' ? mask !== undefined : part.autoIncrement,
     regexPlaceholder: part.type === 'regex' ? part.regexPlaceholder : undefined,
   };
 }
@@ -221,6 +229,17 @@ export function trimRegexString(regexString: string): string {
   if (pattern.endsWith('$')) pattern = pattern.slice(0, -1);
   return pattern;
 }
+
+// Keep in sync with RegexSequenceField in uiformatters.py.
+export function regexSequenceMask(
+  pattern: string
+): LocalizedString | undefined {
+  const match = /^([A-Za-z0-9 _-]*)(?:\[0-9\]|\\d)\{([1-9][0-9]{0,2})\}$/u.exec(
+    trimRegexString(pattern)
+  );
+  return match ? localized(match[1] + '#'.repeat(Number(match[2]))) : undefined;
+}
+
 function normalizeRegexString(regexString: string): string {
   const pattern: string = trimRegexString(regexString);
   return `^${pattern}$`;

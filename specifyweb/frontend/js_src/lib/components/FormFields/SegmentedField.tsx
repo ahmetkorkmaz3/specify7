@@ -108,7 +108,11 @@ export function SegmentedField({
   const edit = (index: number, text: string): void => {
     const sequence = format.automatic ? format : sequences[0];
     const part = sequence?.slots[index];
-    if (text === '' && part?.type === 'numeric' && part.canAutonumber())
+    if (
+      text === '' &&
+      (part?.type === 'numeric' || part?.type === 'regex') &&
+      part.canAutonumber()
+    )
       return commit({
         format: sequence,
         values: replaceItem(values, index, part.placeholder),
@@ -183,7 +187,7 @@ export function SegmentedField({
           pending?.preview?.index === index ? pending.preview.zeros : '';
         const masked =
           format.automatic &&
-          slot?.type === 'numeric' &&
+          (slot?.type === 'numeric' || slot?.type === 'regex') &&
           slot.canAutonumber() &&
           values[index] === slot.placeholder;
         const options =
