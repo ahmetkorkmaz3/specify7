@@ -170,6 +170,15 @@ class TestCatalogNumberFormats(ApiTests):
         self.assertEqual(self.create_object('MNHN########').catalognumber, 'MNHN00000002')
         self.assertFalse(formatter.needs_autonumber(formatter.parse_input('MNHN########\n')[1]))
 
+    def test_sibling_bindings_reserve_distinct_numbers(self):
+        from specifyweb.specify.utils.autonumbering import AutonumberingLockDispatcher
+        with AutonumberingLockDispatcher() as locks:
+            options = extend_columnoptions(parse_column_options("Number"), self.collection,
+                                           "CollectionObject", "catalognumber", lock_dispatcher=lambda: locks)
+            numbers = [parse_value("CollectionObject", "catalognumber", "", options).upload["catalognumber"]
+                       for _ in range(2)]
+            self.assertEqual(numbers, ["MNHN-IC-000000001", "MNHN-IC-000000002"])
+
     def test_padded_create_update_and_workbench(self):
         with patch('specifyweb.specify.utils.uiformatters.get_app_resource',
                    return_value=definitions(NUMERIC, PREFIXED)):

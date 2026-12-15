@@ -98,6 +98,9 @@ class AutonumberingLockDispatcher(LockDispatcher):
                              scope_id: int) -> str | None:
         key_name = self.autonumbering_redis_key(
             table_name, field_name, auto_num_regex, scope_name, scope_id)
+        # Siblings bind under the same lock before any of them reach the database.
+        if key_name in self.highest_in_flight:
+            return self.highest_in_flight[key_name]
         highest = RedisString(self.redis).get(key_name)
         if isinstance(highest, bytes):
             return highest.decode()
